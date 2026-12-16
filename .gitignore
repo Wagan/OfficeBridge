@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+secrets/
+config.local.*
+*.local.json
+*.local.toml
+*.local.yaml
+*.local.yml
+
+# Runtime data
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+*.sqlite*-wal
+*.sqlite*-shm
+*.log
+/data/
+/storage/
+/uploads/
+/print_jobs/
+/logs/
+/backups/
+/private/
+/docs/VPS_INVENTORY.md
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
