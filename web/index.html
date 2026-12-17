@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Автор: Ваган Саруханов, 16.12.2026 -->
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OfficeBridge · Общая папка</title>
+<link rel="stylesheet" href="/web/style.css"><script defer src="/web/sha256.js"></script><script defer src="/web/app.js"></script>
+</head><body>
+<header><strong><span>OB</span> OfficeBridge</strong><div id="account" hidden><label id="who"></label> <button id="exit">Выйти</button></div></header>
+<p id="notice" role="alert" hidden></p>
+<form id="signin" class="card" hidden>
+<small>ОБЩАЯ ПАПКА</small><h1>Вход в OfficeBridge</h1>
+<label>Логин<input name="login" required autocomplete="username"></label>
+<label>Пароль<input name="password" type="password" required autocomplete="current-password"></label>
+<button class="primary">Войти</button></form>
+<main hidden id="workspace">
+<nav><button data-tab="files">Файлы</button><button data-tab="trash">Корзина</button><button data-tab="settings">Настройки</button><button data-tab="events">Журнал</button></nav>
+<section>
+<div class="row"><h1 id="title"></h1><button id="refresh">Обновить</button></div>
+<div id="summary"></div>
+<div id="actions" class="row">
+<button id="send" class="primary">↑ Загрузить файл</button><input id="picker" type="file" hidden>
+<button id="folder">Новая папка</button><button id="empty">Новый файл</button>
+</div>
+<div id="crumbs" class="row"></div>
+<div id="list"></div>
+<div id="settings" hidden>
+<h2>Пользователи</h2>
+<form id="create" class="row"><input name="login" required placeholder="Логин" aria-label="Логин">
+<input name="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password" placeholder="Пароль от 12 символов" aria-label="Новый пароль">
+<button>Добавить</button></form><div id="users"></div>
+<h2>Windows-агент</h2><p>Новый токен сразу отменяет предыдущий. Скопируйте его до ухода со страницы.</p>
+<button id="issue">Выдать токен</button> <button id="revoke">Отозвать</button>
+<input id="secret" readonly hidden aria-label="Токен агента">
+</div>
+</section></main>
+</body></html>

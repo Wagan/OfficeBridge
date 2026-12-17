@@ -13,10 +13,21 @@ dist/
 *.egg-info/
 
 # Local settings and secrets
+/.codex/
 .env
 .env.*
 !.env.example
 *.pem
+*.crt
+*.cer
+*.der
+*.csr
+*.jks
+*.p8
+*.pkcs12
+*.token
+tokens.json
+credentials.json
 *.key
 *.pfx
 *.p12
@@ -33,15 +44,26 @@ config.local.*
 *.sqlite3
 *.db-wal
 *.db-shm
+*.db-journal
+*.sqlite*-journal
 *.sqlite*-wal
 *.sqlite*-shm
 *.log
+*.part
+*.bak
+*.zip
+*.7z
+*.tar
+*.tar.gz
+backup-stage1-*/
+backups/
+objects/
+migration-*/
 /data/
 /storage/
 /uploads/
 /print_jobs/
 /logs/
-/backups/
 /private/
 /docs/VPS_INVENTORY.md
 

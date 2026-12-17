@@ -1,0 +1,31 @@
+/* Автор: Ваган Саруханов, 16.12.2026 */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:#163047;background:#f3f6fa;font:15px/1.5 "Segoe UI",sans-serif}
+header,.row,.item,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{background:#102e47;color:white;padding:16px 5%;justify-content:space-between}
+strong{font-size:21px;letter-spacing:-.6px}
+strong span{background:#79e0ca;color:#102e47;font-size:15px;padding:7px;border-radius:9px;margin-right:6px}
+main,.card,#notice{width:min(92%,1060px);margin:32px auto}
+.card,section{background:white;border:1px solid #dfe6ee;border-radius:16px;padding:clamp(16px,4vw,36px)}
+.card{max-width:400px;margin-top:10vh;box-shadow:0 12px 40px #17314b0c}
+.card input,.card button,#secret{display:block;width:100%;margin:7px 0 18px}
+input,button{font:inherit;border:1px solid #cfdae4;border-radius:8px;padding:9px 13px;background:white;color:#163047;max-width:100%}
+button{cursor:pointer;font-weight:600}
+button:hover{background:#e8f4f4}
+.primary,.primary:hover,nav .selected{background:#086c64;color:white;border-color:#086c64}
+nav{margin-bottom:16px}
+h1{font-size:26px;margin:0 auto 0 0}
+.card h1{margin:8px 0 24px}
+h2{font-size:19px;margin-top:28px}
+small{color:#086c64;font-weight:bold;letter-spacing:1.6px}
+#summary,p,.meta{color:#52667c}
+#summary,#actions,#crumbs{margin:16px 0}
+#notice{background:#fff0d9;color:#723c0d;padding:14px;border-radius:8px;overflow-wrap:anywhere}
+.item{border-top:1px solid #e3eaf1;padding:13px 0}
+.item>:first-child{flex:1 1 200px;overflow-wrap:anywhere;text-align:left}
+.item button,#crumbs button{padding:6px 9px;font-size:14px}
+.link{color:#086c64;border:0}
+.meta{font-size:13px}
+#secret{font-family:monospace}
+@media(max-width:600px){.item>:first-child{flex-basis:100%}button{font-size:14px}header{gap:14px}}

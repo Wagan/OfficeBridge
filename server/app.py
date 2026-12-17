@@ -1,0 +1,299 @@
+# Автор: Ваган Саруханов, 16.12.2026
+import asyncio
+import hmac
+import json
+import secrets
+import sqlite3
+import time
+from pathlib import Path
+from urllib.parse import quote, unquote
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.requests import ClientDisconnect
+
+from . import objects, store
+from .store import check, digest, entry, log, transaction
+
+WEB = Path(__file__).resolve().parents[1] / "web"
+COOKIE = "__Host-officebridge"
+MIB = 1024**2
+
+
+def identity(db, request, agent=False, admin=False):
+    bearer = request.headers.get("authorization")
+    if bearer:
+        check(agent and bearer.startswith("Bearer "), "Нет доступа", 403)
+        token = db.execute("SELECT token FROM settings").fetchone()[0]
+        check(token and hmac.compare_digest(token, digest(bearer[7:])), "Токен недействителен", 401)
+        return {"login": "[агент]", "admin": False}
+    user = db.execute("""SELECT users.* FROM users JOIN sessions ON users.id=sessions.user
+        WHERE hash=? AND expires>unixepoch() AND active=1""",
+        (digest(request.cookies.get(COOKIE, "")),)).fetchone()
+    check(user, "Требуется вход", 401)
+    check(not admin or user["admin"], "Требуются права администратора", 403)
+    return user
+
+
+def revision(db):
+    return db.execute("SELECT revision FROM settings").fetchone()[0]
+
+
+def expected(db, request):
+    check(str(revision(db)) == request.headers.get("x-revision"),
+          "Содержимое изменилось. Обновите список и сохраните свою копию под другим именем.", 409)
+
+
+def advance(db):
+    db.execute("UPDATE settings SET revision=revision+1")
+
+
+async def body(request, limit):
+    data = bytearray()
+    async with asyncio.timeout(90):
+        async for part in request.stream():
+            check(len(data) + len(part) <= limit, "Превышен допустимый объём", 413)
+            data.extend(part)
+    return data
+
+
+async def fields(request):
+    raw = await body(request, 8192)
+    try:
+        data = json.loads(raw or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError
+        for key, value in data.items():
+            if key in ("parent", "id"):
+                if value is not None and (type(value) != int or not 0 < value < 2**63):
+                    raise ValueError
+            elif not isinstance(value, str) or len(value.encode()) > 1024:
+                raise ValueError
+        return data
+    except (ValueError, RecursionError):
+        raise HTTPException(400, "Неверные параметры") from None
+
+
+class FileStream(StreamingResponse):
+    def __init__(self, file, row):
+        self.file = file
+        super().__init__(iter(lambda: file.read(objects.CHUNK), b""),
+                         media_type="application/octet-stream", headers={
+            "Content-Disposition": "attachment; filename*=UTF-8''" + quote(row["name"], safe=""),
+            "Content-Length": str(row["size"]), "X-SHA256": row["sha"]})
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            objects.release(self.file)
+
+
+def application(path, quota=512*MIB, max_file=32*MIB):
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    attempts = []
+    uploading = False
+    root = path.parent / "objects"
+
+    @app.middleware("http")
+    async def security(request: Request, call_next):
+        origin = request.headers.get("origin")
+        if (request.url.scheme != "https" or
+                (origin and origin != "https://" + request.headers["host"]) or
+                (request.method == "POST" and request.headers.get("x-officebridge") != "1")):
+            return JSONResponse({"detail": "Запрос запрещён"}, 403)
+        try:
+            response = await call_next(request)
+        except ClientDisconnect:
+            return Response(status_code=499)
+        except (sqlite3.Error, OSError):
+            return JSONResponse({"detail": "Ошибка хранилища или тайм-аут"}, 503)
+        response.headers.update({
+            "Cache-Control": "no-store",
+            "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        })
+        return response
+
+    @app.get("/")
+    async def index():
+        return FileResponse(WEB / "index.html")
+
+    @app.get("/web/{asset}")
+    async def asset_file(asset: str):
+        check(asset in ("app.js", "sha256.js", "style.css"), "Не найдено", 404)
+        return FileResponse(WEB / asset)
+
+    @app.post("/api/login")
+    async def login(request: Request, response: Response):
+        data = await fields(request)
+        now = time.monotonic()
+        attempts[:] = [t for t in attempts if now - t < 60]
+        check(len(attempts) < 10, "Слишком много попыток. Подождите минуту.", 429)
+        attempts.append(now)
+        with transaction(path) as db:
+            user = db.execute("SELECT * FROM users WHERE login=?",
+                              (data.get("login", "").casefold(),)).fetchone()
+            password = data.get("password", "")
+            stored = user["password"] if user else "0" * 32 + ":" + "0" * 64
+            good = store.matches(password, stored)
+            check(user and good and user["active"], "Неверный логин или пароль", 401)
+            attempts.pop()
+            token = secrets.token_urlsafe(32)
+            db.execute("DELETE FROM sessions WHERE expires<=unixepoch() OR hash=?",
+                       (digest(request.cookies.get(COOKIE, "")),))
+            db.execute("INSERT INTO sessions VALUES(?,?,unixepoch()+28800)", (digest(token), user["id"]))
+            log(db, user["login"], "Вход")
+            response.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="strict", max_age=28800)
+        return {}
+
+    @app.get("/api/state")
+    async def state(request: Request):
+        with transaction(path) as db:
+            user = identity(db, request, agent=True)
+            config = db.execute("SELECT * FROM settings").fetchone()
+            result = dict(login=user["login"], admin=bool(user["admin"]), revision=config["revision"],
+                          seen=config["seen"], registered=bool(config["token"]), used=store.used(db),
+                          quota=quota, max_file=min(max_file, quota))
+            result["entries"] = [dict(r) for r in db.execute("""SELECT id,parent,name,folder,
+                sha,modified,trash,size FROM entries
+                WHERE trash IS NULL OR (trash=id AND ?) ORDER BY folder DESC,folded""",
+                (not request.headers.get("authorization"),))]
+            if user["admin"]:
+                result["users"] = [dict(r) for r in db.execute("SELECT id,login,admin,active FROM users")]
+                result["events"] = [dict(r) for r in db.execute("SELECT * FROM events ORDER BY id DESC LIMIT 100")]
+            return result
+
+    @app.get("/api/file/{key}")
+    async def download(key: int, request: Request, sha: str | None = None):
+        check(0 < key < 2**63, "Некорректный номер")
+        with transaction(path) as db:
+            user = identity(db, request, agent=True)
+            row = entry(db, key)
+            check(not row["folder"], "Это папка")
+            check(sha is None or sha == row["sha"], "Версия изменилась", 409)
+        file = objects.open_object(root, row["object_key"])
+        try:
+            check(await asyncio.to_thread(objects.verify, file, row["size"], row["sha"]),
+                  "Ошибка целостности", 500)
+            with transaction(path) as db:
+                user = identity(db, request, agent=True)
+                check(entry(db, key)["object_key"] == row["object_key"], "Версия изменилась", 409)
+                log(db, user["login"], "Скачивание", row["name"])
+            return FileStream(file, row)
+        except BaseException:
+            objects.release(file)
+            raise
+
+    @app.post("/api/upload")
+    async def upload(request: Request, parent: int = 0, replace: int = 0):
+        nonlocal uploading
+        check(0 <= parent < 2**63 and 0 <= replace < 2**63, "Неверный номер")
+        with transaction(path) as db:
+            identity(db, request, agent=True)
+            expected(db, request)
+            limit = min(max_file, quota - store.used(db))
+        check(not uploading, "Уже идёт загрузка, повторите позже", 429)
+        name = store.valid_name(unquote(request.headers.get("x-name", "")))
+        length = request.headers.get("content-length", "")
+        check(length.isdigit() and len(length) <= 12 and int(length) <= limit,
+              "Недостаточно места или файл слишком большой", 413)
+        uploading = True
+        old_key = None
+        try:
+            with objects.Pending(root) as obj:
+                async with asyncio.timeout(90):
+                    async for block in request.stream():
+                        check(obj.size + len(block) <= int(length), "Превышен размер файла", 413)
+                        obj.write(block)
+                sha = obj.sha.hexdigest()
+                check(obj.size == int(length) and sha == request.headers.get("x-sha256"),
+                      "Не совпадает размер или SHA-256")
+                with transaction(path) as db:
+                    user = identity(db, request, agent=True)
+                    expected(db, request)
+                    check(store.used(db) + obj.size <= quota, "Превышена квота", 413)
+                    if replace:
+                        old = entry(db, replace)
+                        check(not old["folder"] and old["name"] == name and old["parent"] == (parent or None),
+                              "Цель замены изменилась", 409)
+                        old_key = old["object_key"]
+                        db.execute("""UPDATE entries SET object_key=?,size=?,sha=?,modified=unixepoch()
+                                      WHERE id=?""", (obj.key, obj.size, sha, replace))
+                    else:
+                        store.create(db, parent or None, name, obj.key, sha, obj.size)
+                    advance(db)
+                    log(db, user["login"], "Замена" if replace else "Загрузка", name)
+                    obj.publish()
+            if old_key:
+                objects.discard(objects.location(root, old_key))
+            return {"sha": sha}
+        finally:
+            uploading = False
+
+    @app.post("/api/{op}")
+    async def command(op: str, request: Request, response: Response):
+        data = await fields(request)
+        removed = []
+        key = data.get("id")
+        name = data.get("name")
+        actions = {"mkdir": "Новая папка", "rename": "Переименование", "trash": "В корзину",
+                   "restore": "Восстановление", "purge": "Удаление из корзины"}
+        with transaction(path) as db:
+            user = identity(db, request, agent=op in ("mkdir", "rename", "trash", "heartbeat"),
+                            admin=op not in (*actions, "logout", "heartbeat") or op == "purge")
+            actor = user["login"]
+            if op == "logout":
+                db.execute("DELETE FROM sessions WHERE hash=?", (digest(request.cookies.get(COOKIE, "")),))
+                response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict")
+                log(db, actor, "Выход")
+            elif op == "heartbeat":
+                check(request.headers.get("authorization"), "Только для агента", 403)
+                db.execute("UPDATE settings SET seen=unixepoch()")
+            elif op == "user":
+                login = data.get("login", "")
+                store.add_user(db, login, data.get("password", ""))
+                log(db, actor, "Новый пользователь", login)
+            elif op == "toggle":
+                target = db.execute("SELECT * FROM users WHERE id=? AND admin=0", (key,)).fetchone()
+                check(target, "Пользователь не найден", 404)
+                db.execute("UPDATE users SET active=1-active WHERE id=?", (key,))
+                db.execute("DELETE FROM sessions WHERE user=?", (key,))
+                log(db, actor, "Блокировка" if target["active"] else "Разблокировка", target["login"])
+            elif op in ("token", "revoke"):
+                token = secrets.token_urlsafe(32) if op == "token" else None
+                db.execute("UPDATE settings SET token=?,seen=NULL", (digest(token) if token else None,))
+                log(db, actor, "Выдача токена" if token else "Отзыв токена")
+                return {"token": token}
+            elif op in actions:
+                expected(db, request)
+                if op in ("mkdir", "rename"):
+                    check(name, "Введите имя")
+                if op == "mkdir":
+                    store.create(db, data.get("parent"), name)
+                    target = name
+                elif op == "purge":
+                    row = entry(db, key, True)
+                    check(row["trash"] == key and data.get("confirm") == row["name"],
+                          "Подтвердите имя объекта")
+                    target = row["name"]
+                    # Отдельно удалённые потомки должны оставаться восстанавливаемыми.
+                    db.execute("""UPDATE entries SET parent=NULL WHERE trash!=?
+                               AND parent IN (SELECT id FROM entries WHERE trash=?)""", (key, key))
+                    removed = [objects.location(root, r[0]) for r in db.execute(
+                        "SELECT object_key FROM entries WHERE trash=? AND folder=0", (key,))]
+                    db.execute("DELETE FROM entries WHERE trash=?", (key,))
+                else:
+                    target = store.change(db, op, key, name)
+                    if op == "rename":
+                        target += " → " + name
+                advance(db)
+                log(db, actor, actions[op], target)
+            else:
+                raise HTTPException(404, "Неизвестная операция")
+        for item in removed:
+            objects.discard(item)
+        return {}
+
+    return app
