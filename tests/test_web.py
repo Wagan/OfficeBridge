@@ -1,21 +1,31 @@
-# Автор: Ваган Саруханов, 16.12.2026
+# Author: Vagan Sarukhanov
+# Company: Magnetoring LLC (Armenia)
+# Email: vagan@magnetoring.am
+# Date: 16.12.2026
 from playwright.sync_api import expect, sync_playwright
 
 
 def test_edge(service, client):
     url, _, password, _ = service
     errors = []
+    interrupt = False
 
     # HTTPX проверяет именно тестовый сертификат. Хранилище доверия Windows не меняется.
     def forward(route):
+        nonlocal interrupt
         req = route.request
         if not req.url.startswith(url + "/"):
             route.abort()
+            return
+        if interrupt and req.url == url + "/api/state":
+            interrupt = False
+            route.abort("connectionreset")
             return
         headers = req.all_headers()
         client.cookies.clear()
         response = client.request(req.method, req.url, headers=headers,
                                   content=req.post_data_buffer)
+        assert response.headers["cache-control"] == "no-store"
         route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.content)
 
     with sync_playwright() as pw:
@@ -38,6 +48,11 @@ def test_edge(service, client):
         page.fill("#signin [name=password]", password)
         page.click("#signin button")
         expect(page.locator("#who")).to_contain_text("Администратор")
+        interrupt = True
+        page.reload()
+        expect(page.locator("#notice")).to_contain_text("Повторное подключение")
+        expect(page.locator("#workspace")).to_be_visible(timeout=7000)
+        expect(page.locator("#notice")).to_be_hidden()
         page.once("dialog", lambda dialog: dialog.accept("Тест"))
         page.click("#folder")
         page.get_by_text("📁 Тест").click()

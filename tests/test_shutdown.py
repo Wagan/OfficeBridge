@@ -1,4 +1,7 @@
-# Автор: Ваган Саруханов, 17.12.2026
+# Author: Vagan Sarukhanov
+# Company: Magnetoring LLC (Armenia)
+# Email: vagan@magnetoring.am
+# Date: 17.12.2026
 """Проверка настоящего события CTRL_C_EVENT в отдельной консоли Windows."""
 import asyncio
 import ctypes

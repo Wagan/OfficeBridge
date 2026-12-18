@@ -1,4 +1,7 @@
-# Автор: Ваган Саруханов, 16.12.2026
+# Author: Vagan Sarukhanov
+# Company: Magnetoring LLC (Armenia)
+# Email: vagan@magnetoring.am
+# Date: 16.12.2026
 import getpass
 import hashlib
 import ipaddress

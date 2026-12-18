@@ -1,4 +1,7 @@
-# Автор: Ваган Саруханов, 17.12.2026
+# Author: Vagan Sarukhanov
+# Company: Magnetoring LLC (Armenia)
+# Email: vagan@magnetoring.am
+# Date: 17.12.2026
 """Явная автономная миграция остановленного сервера этапа 1."""
 import argparse
 import hashlib

@@ -1,0 +1,5 @@
+# Author: Vagan Sarukhanov
+# Company: Magnetoring LLC (Armenia)
+# Email: vagan@magnetoring.am
+# Date: 17.12.2026
+httpx==0.29.0

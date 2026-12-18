@@ -1,4 +1,7 @@
-// Автор: Ваган Саруханов, 16.12.2026
+// Author: Vagan Sarukhanov
+// Company: Magnetoring LLC (Armenia)
+// Email: vagan@magnetoring.am
+// Date: 16.12.2026
 "use strict";
 const el = id => document.getElementById(id);
 let state, parentId = null, tab = "files", replacement = null;
@@ -38,6 +41,15 @@ function loggedOut() {
   el("create").reset();
   for (const id of ["list","users","crumbs","summary","who"]) el(id).replaceChildren();
 }
+let retryTimer;
+function reconnect() {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    notice();
+    refresh().catch(e => { if (el("signin").hidden) notice(e.message); });
+  }, 3000);
+  return new Error("Сервер недоступен. Повторное подключение через 3 секунды.");
+}
 async function api(path, data, headers = {}) {
   const options = {headers: {"X-OfficeBridge":"1", ...headers}};
   if (state) options.headers["X-Revision"] = String(state.revision);
@@ -45,15 +57,28 @@ async function api(path, data, headers = {}) {
     options.method = "POST";
     options.body = data instanceof Blob ? data : JSON.stringify(data);
   }
-  const r = await fetch("/api/" + path, options);
+  let r;
+  try {
+    r = await fetch("/api/" + path, options);
+  } catch (error) {
+    if (path === "state") throw reconnect();
+    throw new Error("Связь с сервером прервана. Обновите список перед повтором операции.");
+  }
+  if (path === "state" && [502, 503, 504].includes(r.status)) throw reconnect();
   if (r.status === 401) loggedOut();
   if (!r.ok) {
     const error = await r.json().catch(() => ({}));
     throw new Error(typeof error.detail === "string" ? error.detail : "Ошибка запроса");
   }
-  return r.json();
+  try {
+    return await r.json();
+  } catch (error) {
+    if (path === "state" && error instanceof TypeError) throw reconnect();
+    throw error;
+  }
 }
 async function refresh() {
+  clearTimeout(retryTimer);
   state = await api("state");
   el("signin").hidden = true;
   el("workspace").hidden = el("account").hidden = false;

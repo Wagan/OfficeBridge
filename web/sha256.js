@@ -1,4 +1,7 @@
-// Автор: Ваган Саруханов, 17.12.2026
+// Author: Vagan Sarukhanov
+// Company: Magnetoring LLC (Armenia)
+// Email: vagan@magnetoring.am
+// Date: 17.12.2026
 // SHA-256 (FIPS 180-4): Web Crypto digest требует единого буфера.
 // Читаем Blob блоками по 1 МиБ, кратными размеру блока SHA-256.
 async function hash(file) {

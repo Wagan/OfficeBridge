@@ -1,5 +1,8 @@
 @echo off
-rem Автор: Ваган Саруханов, 16.12.2026
+rem Author: Vagan Sarukhanov
+rem Company: Magnetoring LLC (Armenia)
+rem Email: vagan@magnetoring.am
+rem Date: 16.12.2026
 setlocal
 cd /d "%~dp0"
 chcp 65001 >nul

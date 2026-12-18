@@ -1,3 +1,7 @@
+# Author: Vagan Sarukhanov
+# Company: Magnetoring LLC (Armenia)
+# Email: vagan@magnetoring.am
+
 # Python
 __pycache__/
 *.py[cod]
@@ -39,6 +43,11 @@ config.local.*
 *.local.yml
 
 # Runtime data
+.officebridge/
+OfficeBridge-Test/
+settings.json
+state.json
+agent.lock
 *.db
 *.sqlite
 *.sqlite3
