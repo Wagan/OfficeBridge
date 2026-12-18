@@ -1,157 +1,207 @@
 # OfficeBridge
-## Техническое задание на разработку
+## Technical specification
 
-**Автор проекта:** Ваган Саруханов  
-**Дата:** 16.12.2026  
-**Редакция ТЗ:** 1.1
+**Project author** — Vagan Sarukhanov
 
-### 1. Назначение проекта
+**Original creation date** — 16.12.2026
 
-OfficeBridge — программный комплекс для организации защищённого файлового обмена и удалённой печати между компьютерами, находящимися в разных локальных сетях и использующими различные подключения к интернету.
+**Last revised** — 18.12.2026
 
-Система должна работать при отсутствии публичных IP-адресов у клиентских компьютеров, не требовать объединения локальных сетей посредством VPN и не предоставлять доступа к ресурсам, не относящимся к функциям OfficeBridge.
+**Specification revision** — 1.2
 
-### 2. Архитектура системы
+The architectural additions agreed on 18.12.2026 cover Stages 2.1 and 3.1, the numbering of subsequent printing stages and the public repository language policy.
 
-Программный комплекс состоит из трёх компонентов:
+### 1. Purpose
 
-- **OfficeBridge Server** — серверное приложение, размещаемое на VPS.
-- **OfficeBridge Agent** — клиентское приложение, устанавливаемое на офисном компьютере под управлением Windows.
-- **OfficeBridge Web** — веб-интерфейс для работы с файлами и заданиями печати через стандартный браузер.
+OfficeBridge provides secure file exchange and remote printing between computers on different local networks using separate Internet connections.
 
-Все взаимодействия между компонентами осуществляются посредством HTTPS. Агент самостоятельно инициирует соединение с сервером. Открытие входящих портов на клиентских компьютерах не требуется.
+The system must work without public IP addresses on client computers. It must not require a VPN to join the local networks or grant access to resources unrelated to OfficeBridge.
 
-В v0.1 один Windows-агент синхронизирует одну общую папку небольшого офиса с сервером. Несколько пользователей работают с ней через браузер. Возможность подключения дополнительных офисных компьютеров и принтеров сохраняется для последующих версий.
+### 2. System architecture
 
-### 3. Функциональные требования
+The system consists of three components.
 
-#### 3.1. Версия v0.1 — файловый обмен
+- **OfficeBridge Server** is the server application hosted on a VPS.
+- **OfficeBridge Agent** is the client application installed on a Windows office computer.
+- **OfficeBridge Web** provides access to files and print jobs through a standard browser.
 
-**Доступ и операции**
+All communication between components uses HTTPS. The agent initiates connections to the server. Client computers do not need inbound ports.
 
-- Вход по индивидуальной учётной записи. Предусмотрены две роли. Пользователь работает с общей папкой. Администратор дополнительно управляет учётными записями и доступом агента.
-- Администратор регистрирует единственный агент и выдаёт ему индивидуальный отзываемый токен. Агент получает доступ только к операциям обмена и передачи своего состояния.
-- Пользователи могут загружать и скачивать файлы через браузер, создавать, переименовывать и удалять файлы и вложенные каталоги, восстанавливать удалённые объекты из корзины.
-- Сервер показывает состояние агента, ведёт журнал файловых операций и ограничивает общий объём хранилища с учётом корзины и временных загрузок.
+In v0.1, one Windows agent synchronizes one shared folder for a small office with the server. Multiple users access it through a browser. The architecture must allow additional office computers and printers in later versions.
 
-**Двусторонняя синхронизация**
+### 3. Functional requirements
 
-- Агент сверяет выбранную локальную папку и вложенные каталоги с сервером каждые 10 секунд по умолчанию. Интервал настраивается. Целостность содержимого проверяется по SHA-256.
-- Агент сохраняет последнее подтверждённое общее состояние файлов между запусками. Одностороннее изменение переносится на другую сторону только после проверки, что там не появилась независимая правка.
-- При конфликте сохраняются обе версии. Если файл изменён с одной стороны и удалён с другой, изменённая копия должна уцелеть, а удалённая версия оставаться доступной в корзине. При невозможности сохранить обе версии операция приостанавливается с сообщением об ошибке.
-- Удаления выполняются через корзину. При недоступности локальной папки или неполной сверке агент не распространяет удаления. При первой сверке или утрате подтверждённого состояния отсутствие объекта на одной стороне не считается удалением.
-- После обрыва связи обмен возобновляется автоматически. Прерванный файл передаётся заново целиком. Непроверенная загрузка не заменяет действующий файл.
-- Пользователь может включить автоматический запуск агента при входе в Windows.
+#### 3.1. Version v0.1 — file exchange
 
-**Границы версии.** Использовать минимально необходимую структуру кода и базы данных. Несколько пространств обмена, несколько агентов на одну папку, сложная иерархия прав, полная история версий, докачка файлов и сложные протоколы синхронизации отложены.
+**Access and operations**
 
-#### 3.2. Версия v0.2 — удалённая печать
+- Each user signs in with an individual account. The two roles are user and administrator. Users work with the shared folder. Administrators also manage accounts and agent access.
+- The administrator registers the single agent and issues an individual revocable token. The agent can only perform exchange operations and report its own status.
+- Users can upload and download files in the browser, create, rename and delete files and nested directories, and restore deleted items from the recycle bin.
+- The server displays agent status, logs file operations and limits total storage, including the recycle bin and temporary uploads.
 
-- Получение списка доступных принтеров офисного компьютера.
-- Публикация выбранных принтеров в веб-интерфейсе.
-- Загрузка PDF-документов для печати.
-- Выбор принтера, количества копий, формата бумаги, ориентации и режима двусторонней печати при наличии соответствующей поддержки.
-- Формирование очереди заданий печати.
-- Передача заданий агенту и их выполнение средствами Windows.
-- Отображение состояния заданий и ошибок.
-- Защита от повторной отправки одного задания при восстановлении соединения.
+**Bidirectional synchronization**
 
-#### 3.3. Версия v0.3 — расширенная печать
+- The agent compares the selected local folder and its subdirectories with the server every 10 seconds by default. The interval is configurable. Verify content integrity using SHA-256.
+- The agent preserves the last confirmed common file state across restarts. Propagate a change from one side only after checking for independent changes on the other side.
+- Preserve both versions in a conflict. If one side edits a file and the other deletes it, retain the edited copy and keep the deleted version available in the recycle bin. If both versions cannot be preserved, suspend the operation and report an error.
+- Route deletions through the recycle bin. If the local folder is unavailable or a scan is incomplete, the agent must not propagate deletions. During the first comparison or after loss of confirmed state, absence on one side does not count as deletion.
+- Resume automatically when connectivity returns. Retransmit an interrupted file in full. An unverified upload must never replace the current file.
+- Users may enable automatic agent startup at Windows sign-in.
 
-Поддержка документов DOCX, XLSX и распространённых форматов изображений. Автоматическая подготовка документов к печати с использованием доступных средств преобразования.
+**Scope.** Keep the code and database structure as small as the requirements allow. Defer multiple exchange spaces, multiple agents per folder, complex permission hierarchies, complete version history, partial download resumption and complex synchronization protocols.
 
-#### 3.4. Версия v1.0 — интеграция с Windows
+#### 3.2. Version v0.2 — remote printing, Stage 5
 
-Обеспечение возможности подключения удалённых принтеров к стандартной подсистеме печати Windows и печати непосредственно из пользовательских приложений.
+Use the existing server and Windows agent to print PDF documents submitted through the web interface.
 
-Предпочтительный вариант — использование стандартных протоколов IPP/IPPS. Окончательное техническое решение принимается после исследования совместимости и требований Windows, с учётом разрешённых политик безопасности.
+- Retrieve the list of printers available on the office computer.
+- Publish selected printers in the web interface.
+- Accept PDF documents for printing.
+- Let the user select a printer, number of copies, paper size, orientation and duplex mode when supported.
+- Maintain a print queue.
+- Deliver jobs to the agent for execution through Windows.
+- Display job status and errors.
+- Prevent duplicate submission of the same job after reconnection.
 
-### 4. Пользовательский интерфейс
+#### 3.3. Version v0.3 — extended printing, Stage 6
 
-Веб-интерфейс должен содержать разделы:
+Support DOCX, XLSX and common image formats. Automatically prepare documents for printing with available conversion tools.
 
-- Файлы.
-- Принтеры.
-- Задания печати.
-- Состояние агента.
-- Настройки.
-- Журнал операций.
+#### 3.4. Version v1.0 — Windows integration, Stage 7
 
-В v0.1 корзина доступна в разделе «Файлы». Разделы «Принтеры» и «Задания печати» вводятся с v0.2.
+Allow remote printers to connect to the standard Windows print subsystem so users can print directly from applications.
 
-В v0.1 простой графический интерфейс Windows-агента позволяет настроить подключение, выбрать локальную папку, задать интервал сверки, включить или отключить автозапуск, просмотреть состояние соединения, ошибки и журнал событий. Выбор принтеров добавляется с v0.2.
+Use the standard IPP/IPPS protocols for this integration once technical feasibility is confirmed. The final technical decision depends on compatibility research, Windows requirements and applicable security policies.
 
-Первоначальный язык интерфейса — русский. Архитектура должна предусматривать последующую локализацию.
+### 4. User interface
 
-### 5. Технологический стек
+The web interface must provide the following sections.
 
-| Компонент | Технология |
+- Files
+- Printers
+- Print jobs
+- Agent status
+- Settings
+- Operation log
+
+In v0.1 the recycle bin is available under Files. Printers and Print jobs are introduced in v0.2.
+
+In v0.1 the Windows agent must provide a simple graphical interface for configuring the connection, selecting the local folder, setting the synchronization interval, enabling or disabling startup at sign-in, and viewing connection status, errors and the event log. Printer selection is introduced in v0.2.
+
+The initial interface delivered through Stage 2 is in Russian. The architecture must support subsequent localization.
+
+#### 4.1. Stage 2.1 — multilingual support
+
+- Support English (`en`), Russian (`ru`) and Armenian (`hy`). English is the base language for resource keys and the fallback if the selected language or an individual translation is unavailable.
+- The web interface and Windows agent must each offer language selection, save the choice and restore it on subsequent visits or launches.
+- Show each language name in its own language, initially English, Русский and Հայերեն. Switching languages must leave user file and directory names unchanged.
+- Language resources must contain no executable code or unsafe HTML markup. Treat translations as data and validate them before use.
+- Maintain one shared `locales/` directory with UTF-8 JSON files, initially `en.json`, `ru.json` and `hy.json`. Move user-facing labels, messages, errors and log messages into these resources.
+- Use stable English identifiers for messages and formatting parameters. The language selected for display must not change program behavior or the identity of an event. Keep variable values distinct from translated text.
+- Discover available translations automatically. Adding a valid resource file must make another language available without source code changes.
+- Automatically check JSON encoding and structure, key sets against English, and the names and consistency of formatting parameters. Report missing, unexpected or invalid entries. English fallback at runtime must not conceal validation failures.
+- Check Armenian glyph rendering, label length and layout in both interfaces. Review terminology for accuracy and consistency across languages.
+- Support external translators through GitHub forks and pull requests. During Stage 2.1, prepare an English `CONTRIBUTING.md` explaining the translation workflow, validation and submission process.
+
+### 5. Technology stack
+
+| Component | Technology |
 |---|---|
-| Серверная ОС | Ubuntu 24.04 LTS |
-| Серверное приложение | Python / FastAPI |
-| База данных | SQLite |
-| Веб-интерфейс | HTML / CSS / JavaScript |
-| Windows-агент | Python |
-| Подсистема печати | Windows Print Spooler / pywin32 |
-| Взаимодействие | REST API / HTTPS |
-| Развёртывание | Docker Compose / Nginx |
-| Управление версиями | Git / GitHub |
-| Разработка и тестирование | Codex / pytest |
+| Server operating system | Ubuntu 24.04 LTS |
+| Server application | Python / FastAPI |
+| Database | SQLite |
+| Web interface | HTML / CSS / JavaScript |
+| Windows agent | Python |
+| Print subsystem | Windows Print Spooler / pywin32 |
+| Communication | REST API / HTTPS |
+| Deployment | Docker Compose / Nginx |
+| Version control | Git / GitHub |
+| Development and testing | Codex / pytest |
+| Windows application and installer builds | PyInstaller and Inno Setup preferred for Stage 3.1 |
 
-Дополнительные библиотеки выбираются в процессе разработки с обоснованием необходимости их применения.
+Select additional libraries during development and justify their use.
 
-### 6. Требования безопасности
+### 6. Security requirements
 
-Система должна обеспечивать:
+The system must provide the following safeguards.
 
-- HTTPS с обязательной проверкой сертификата и имени сервера.
-- Безопасное хранение паролей и токенов без вывода секретов в журналы и отчёты.
-- Проверку полномочий пользователя или агента при каждой операции, включая скачивание и восстановление из корзины.
-- Изоляцию файлового хранилища от системных каталогов.
-- Проверку имён, путей и размеров файлов. Сервер и агент должны исключать выход за пределы разрешённых папок, в том числе через ссылки.
-- Запрет удалённого выполнения произвольных команд.
-- Журналирование значимых операций.
-- Возможность отзыва доступа пользователей и агентов.
-- Настраиваемые ограничения хранения и удаления временных файлов.
-- Резервное копирование данных и конфигурации.
+- Use HTTPS and always verify the server certificate and host name.
+- Store passwords and tokens securely. Keep secrets out of logs and reports.
+- Check user or agent permissions for each operation, including downloads and restoration from the recycle bin.
+- Isolate file storage from system directories.
+- Validate file names, paths and sizes. Both the server and agent must prevent access outside authorized folders, including through links.
+- Prohibit remote execution of arbitrary commands.
+- Log significant operations.
+- Allow user and agent access to be revoked.
+- Provide configurable storage limits and temporary file cleanup.
+- Back up data and configuration.
 
-Использование сервиса допускается только в пределах согласованных правил передачи информации.
+Use the service only within agreed information transfer rules.
 
-Публичный репозиторий не должен содержать паролей, ключей, токенов, рабочих конфигураций и сведений о реальной сетевой инфраструктуре пользователей.
+The public repository must contain no passwords, keys, tokens, operational configurations or details of users' actual network infrastructure.
 
-### 7. Требования к развёртыванию
+### 7. Deployment requirements
 
-Серверная часть должна поддерживать установку на VPS с минимальной конфигурацией:
+The server must support installation on a VPS with the following minimum resources.
 
-- 2 vCPU;
-- 2 ГБ оперативной памяти;
-- 10 ГБ свободного дискового пространства.
+- 2 vCPUs
+- 2 GB of RAM
+- 10 GB of free disk space
 
-Объём хранилища пользовательских файлов определяется отдельно.
+Determine the storage allowance for user files separately.
 
-Развёртывание OfficeBridge не должно нарушать работу существующих серверных приложений, VPN, маршрутизации и сетевых служб.
+OfficeBridge deployment must not disrupt existing server applications, VPNs, routing or network services.
 
-Все параметры подключения должны задаваться конфигурационными файлами или переменными окружения.
+All connection parameters must be configurable through configuration files or environment variables.
 
-### 8. Порядок разработки
+#### 7.1. Stage 3.1 — builds, installation and updates
 
-Разработка v0.1 выполняется в четыре этапа согласно [плану разработки](DEVELOPMENT_PLAN.md).
+Keep the development and operating environments fully separate. Program files must be separate from user data and settings so that installing or replacing software preserves operational state.
 
-1. Сервер и веб-интерфейс.
-2. Windows-агент и файловая синхронизация.
-3. Комплексное локальное тестирование.
-4. Развёртывание на VPS и практические испытания.
+- Deliver the Windows agent as a standalone application with an installer. End users must not have to install Python, Git or Codex. PyInstaller and Inno Setup are the preferred build tools.
+- Deliver the server as Docker images with instructions and scripts for both installation and updates.
+- Version the server and agent independently. Document compatible API versions and check compatibility before switching components. An incompatible combination must not put existing data at risk.
+- Publish stable versions through GitHub Releases. Verify both the integrity and authenticity of update packages before applying them. Reject invalid or untrusted packages.
+- Preserve files, settings, tokens, certificates and synchronization state during upgrades. Back up data before any migration.
+- Support safe rollback to a compatible previous version, including recovery of the data and settings it requires. Test fresh installation, upgrade and rollback.
+- Manually initiated updates are sufficient for v0.1. An automatic update service is not required.
 
-После каждого этапа автор проверяет работоспособный результат и подтверждает переход к следующему. Для подключения к VPS и развёртывания требуется отдельное разрешение после локальных испытаний и согласования резервного копирования, совместимости с действующими службами и порядка отката.
+### 8. Development process
 
-### 9. Критерии приёмки
+The [development plan](DEVELOPMENT_PLAN.md) retains the four original main stages of v0.1 and adds the intermediate stages in the sequence below. Stage numbers are distinct from product versions and specification sections.
 
-**v0.1.** Проверены все функции § 3.1 и применимые требования §§ 4–7. В разных сетях подтверждены двусторонний обмен вложенными каталогами и файлами, совпадение SHA-256 и автоматическое восстановление после обрыва. Отдельно проверены обе роли, отзыв токена, ограничение объёма, сохранение обеих версий при конфликте, восстановление из корзины и отсутствие распространяемых удалений при недоступности папки.
+| Stage | Version | Deliverable |
+|---|---|---|
+| 1 | v0.1 | Server and web interface |
+| 1.1 | v0.1 | Server stabilization and migration of file contents |
+| 2 | v0.1 | Windows agent and file synchronization |
+| 2.1 | v0.1 | Multilingual support |
+| 3 | v0.1 | Comprehensive local testing |
+| 3.1 | v0.1 | Builds, installation and updates |
+| 4 | v0.1 | Deployment on the VPS and practical trials |
+| 5 | v0.2 | Remote PDF printing through the web interface |
+| 6 | v0.3 | Additional document and image formats |
+| 7 | v1.0 | Direct printing from Windows applications via IPP/IPPS after feasibility confirmation |
 
-**v0.2:** успешная отправка PDF-документа через браузер на выбранный офисный принтер с отображением состояния задания.
+After each stage, the author verifies the working result and confirms progression. Access to the VPS and deployment require separate authorization after local testing and agreement on backups, coexistence with existing services and rollback.
 
-**v0.3:** успешная печать поддерживаемых форматов документов без предварительного ручного преобразования в PDF.
+OfficeBridge is an international open-source project of Magnetoring LLC (Armenia). OfficeBridge is licensed under the [Apache License, Version 2.0](../LICENSE). English is the official language of the public GitHub repository, including documentation, technical reports, source comments, commit messages, release descriptions and contributor instructions. Code identifiers and language resource keys must be in English. Stage 2.1 will translate existing source comments and add `README.ru.md` and `README.hy.md` with language switching links alongside the English `README.md`. Application text follows Section 4.1. Communication with the author, technical discussions and terminal summaries remain in Russian.
 
-**v1.0:** успешная печать непосредственно из приложений Windows при наличии необходимых системных разрешений.
+The author, architect and Codex follow the workflow and authorship standard in [AGENTS.md](../AGENTS.md). Only Codex performs project commits and pushes, with separate authorization from the author for the operation and an agreed English commit message.
 
-На каждом этапе обязательна проверка отсутствия несанкционированного доступа к файлам, принтерам и другим ресурсам системы.
+### 9. Acceptance criteria
+
+**v0.1.** Verify every function in Section 3.1 and applicable requirements in Sections 4–7. Across different networks, demonstrate bidirectional exchange of files and nested directories, identical SHA-256 hashes and automatic recovery after connection loss. Separately test both roles, token revocation, storage limits, preservation of both conflicting versions, recycle bin restoration and suppression of propagated deletions when the folder is unavailable.
+
+**Stage 2.1.** Both interfaces retain the chosen language and fall back to English. A new valid translation is discovered without code changes. Automated checks identify invalid files, key mismatches and invalid formatting parameters. Verify Armenian text, layout and terminology. Check the translator instructions and links between README editions. Verify that language names remain in their native languages and that switching languages preserves every user file and directory name. Check that validation rejects executable code and unsafe HTML markup.
+
+**Stage 3.1.** Demonstrate clean installation without development tools on the user's PC, installation of the server images, compatible upgrades and safe rollback. Confirm preservation of data and credentials, rejection of untrusted or corrupted updates, API compatibility checks and pre-migration backup.
+
+**v0.2, Stage 5.** Successfully submit a PDF through the browser to the selected office printer and display job status.
+
+**v0.3, Stage 6.** Successfully print the supported formats without manual conversion to PDF.
+
+**v1.0, Stage 7.** After confirming IPP/IPPS feasibility, successfully print directly from Windows applications with the necessary system permissions.
+
+At every stage, verify that unauthorized access to files, printers and other system resources is impossible.

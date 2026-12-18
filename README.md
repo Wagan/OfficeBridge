@@ -1,6 +1,18 @@
 # OfficeBridge
 
-OfficeBridge — открытый проект защищённого файлового обмена и удалённой печати между компьютерами в разных сетях без публичных IP-адресов на стороне клиентов.
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+
+OfficeBridge is a lightweight, self-hosted gateway for secure file exchange and remote printing between independent computer networks. Client computers do not need public IP addresses.
+
+OfficeBridge is an international open-source project of Magnetoring LLC (Armenia).
+
+**Available now for local testing**
+
+One Windows agent and multiple browser users can securely exchange files in both directions. The current build supports nested folders, conflict handling and recycle bin recovery.
+
+**Planned features**
+
+Upcoming stages cover multilingual interfaces, standalone distribution, VPS deployment and remote printing. PDF printing is scheduled for v0.2, followed by additional formats in v0.3 and direct Windows printing in v1.0, subject to feasibility.
 
 ## Author
 
@@ -8,42 +20,62 @@ OfficeBridge — открытый проект защищённого файло
 - Company: Magnetoring LLC (Armenia)
 - Email: vagan@magnetoring.am
 
-## Архитектура
+## Architecture
 
-- Server: Python/FastAPI, SQLite, HTTPS, размещение на VPS.
-- Agent: приложение Windows для синхронизации выбранной папки и выполнения заданий печати.
-- Web: браузерный интерфейс без установки дополнительного ПО на удалённом ПК.
+- **Server** — Python, FastAPI, SQLite and HTTPS, designed for deployment on a VPS.
+- **Agent** — a Windows application that synchronizes a selected folder and will process print jobs in later releases.
+- **Web** — a browser interface that requires no additional software on the remote PC.
 
-Агент инициирует исходящие HTTPS-соединения. Объединение локальных сетей и открытие входящих портов на клиентских ПК не требуются.
+The agent initiates outbound HTTPS connections. There is no need to join local networks or open inbound ports on client PCs.
 
-## План развития
+## Roadmap
 
-- v0.1 — двусторонний файловый обмен.
-- v0.2 — печать PDF через браузер.
-- v0.3 — дополнительные форматы документов.
-- v1.0 — интеграция с системной печатью Windows после проверки совместимости и разрешений.
+Stages 1, 1.1 and 2 are complete. All stages from 2.1 onward are planned.
 
-Полные требования: [техническое задание](docs/SPECIFICATION.md).
+| Version | Stage | Scope |
+|---|---|---|
+| v0.1 | 1, 1.1 and 2 | Server, web interface, server stabilization, Windows agent and bidirectional file exchange |
+| v0.1 | 2.1 | English, Russian and Armenian interfaces and community translations |
+| v0.1 | 3 | Comprehensive local testing |
+| v0.1 | 3.1 | Packaging, installation, updates and rollback |
+| v0.1 | 4 | VPS deployment and practical trials |
+| v0.2 | 5 | Remote PDF printing from a browser through the existing server and Windows agent |
+| v0.3 | 6 | Printing DOCX, XLSX and image files |
+| v1.0 | 7 | Direct printing from Windows applications via IPP/IPPS, subject to technical feasibility, compatibility and permissions |
 
-## Текущее состояние
+See the [technical specification, revision 1.2](docs/SPECIFICATION.md) and [development plan](docs/DEVELOPMENT_PLAN.md) for full requirements and acceptance criteria.
 
-Для локальной проверки v0.1 доступны сервер, русский веб-интерфейс и Windows-агент. Печать пока отсутствует. [Проверка интерфейса](docs/STAGE_1_REPORT.md), [стабилизация сервера](docs/STAGE_1_1_REPORT.md) и [настройка и проверка агента](docs/STAGE_2_REPORT.md).
+## Current status
 
-## Обновление с этапа 1
+Stages 1, 1.1 and 2 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. The v0.1 server, Russian-language web interface and Windows agent are available for local testing. Printing is not yet available. See [web interface testing](docs/STAGE_1_REPORT.md), [server stabilization](docs/STAGE_1_1_REPORT.md) and [agent setup and testing](docs/STAGE_2_REPORT.md).
 
-При обнаружении прежней базы с BLOB сервер остановится до внесения изменений. Обычный запуск BAT не выполняет миграцию. Для перехода требуется отдельное решение автора.
+### Languages and contributions
 
-Миграция выполняется только при остановленном сервере в каталоге, содержащем `officebridge.db`. Сначала подготовьте изолированную копию. Пример команды для такой копии из корня проекта:
+English is the official language of this public GitHub repository. Stage 2.1 will add Russian and Armenian editions of this README, `README.ru.md` and `README.hy.md`, with language links in all three editions. Existing source comments will be translated into English at that stage.
+
+The web interface and Windows agent will each remember the user's language. English (`en`) will be the base and fallback language, alongside Russian (`ru`) and Armenian (`hy`). Both interfaces will discover UTF-8 JSON translations in `locales/` automatically. Stable English message keys will cover labels, messages, errors and log entries. Contributors will be able to add languages without code changes by forking the project and opening a pull request. Stage 2.1 will provide English instructions in `CONTRIBUTING.md`, automatic resource checks and visual and terminology checks for Armenian.
+
+### Distribution and updates
+
+The commands below are for development and local testing from source. Stage 3.1 will separate development from production use. The standalone Windows agent will have an installer and will require no installation of Python, Git or Codex. PyInstaller and Inno Setup are the preferred tools. The server will ship as Docker images with installation and update scripts and instructions.
+
+Stable releases will be published through GitHub Releases. The server and agent will have independent versions with API compatibility checks. Updates may be started manually in v0.1. Packages must pass integrity and authenticity checks. Programs will be kept separate from files, settings, tokens, certificates and synchronization state so updates preserve them. Data migrations require a backup. Testing will cover clean installation, upgrades and safe rollback to a compatible previous version.
+
+## Upgrading from Stage 1
+
+If the server detects the old BLOB database, it stops before changing it. The regular BAT launcher does not migrate it. The author must authorize the transition separately.
+
+Run migration only with the server stopped. Supply the directory containing `officebridge.db`. Prepare an isolated copy first. From the project root, run the following command against that copy.
 
 ```powershell
 .\.venv\Scripts\python.exe -m server.migrate .\private\test-copy
 ```
 
-Команда меняет данные только в указанном каталоге. В нём создаются резервная копия исходной БД в `backup-stage1-…` и каталог `objects`. Перед применением к рабочим данным проверьте свободное место, порядок проверки и отката в [отчёте](docs/STAGE_1_1_REPORT.md). Для новой установки миграция не нужна.
+The command changes only the specified directory. It creates a backup of the original database under `backup-stage1-…` and a new `objects` directory. Before applying it to live data, check free space and review the verification and rollback procedures in the [report](docs/STAGE_1_1_REPORT.md). A fresh installation does not require migration.
 
-## Локальный запуск
+## Local startup
 
-В подготовленной рабочей папке откройте `start_server.bat`. Для новой копии проекта сначала выполните в PowerShell из корня проекта (проверено с Python 3.12.10):
+In a prepared workspace, open `start_server.bat`. For a new copy of the project, first run the following commands in PowerShell from the project root. This procedure was tested with Python 3.12.10.
 
 ```powershell
 python -m venv .venv
@@ -51,41 +83,45 @@ python -m venv .venv
 .\start_server.bat
 ```
 
-1. При первом запуске задайте логин администратора и дважды введите пароль длиной 12–128 символов. Символы пароля не отображаются. Стандартного пароля нет.
-2. Оставьте окно открытым. Сервер слушает только `127.0.0.1`. При первом запуске он создаст собственный сертификат для localhost. Для доверия в Edge сверяйте именно созданный сертификат по [инструкции](docs/STAGE_1_REPORT.md#https). Сервер не меняет доверенные сертификаты Windows.
-3. Откройте [https://localhost:8443](https://localhost:8443) и войдите. Для остановки нажмите Ctrl+C в окне сервера. Для повторного запуска снова используйте BAT.
+1. On first launch, choose an administrator login and enter a password of 12–128 characters twice. Password input is hidden. There is no default password.
+2. Keep the window open. The server listens only on `127.0.0.1`. On first launch, it generates a local certificate for localhost. To configure trust in Edge, verify the generated certificate using the [instructions](docs/STAGE_1_REPORT.md#https). The server does not modify the Windows trust store.
+3. Open [https://localhost:8443](https://localhost:8443) and sign in. To stop the server, press Ctrl+C in its window. Use the BAT file again to restart it.
 
-Данные, ключ и сертификат находятся в `data/`. Ограничьте доступ к каталогу своим пользователем Windows. Не публикуйте его. После обновления сохраняйте вместе базу `officebridge.db` и каталог `objects` при остановленном сервере. Отдельно защитите сертификат, ключ и конфигурацию. Одна новая база без объектов не содержит файлов. Настройки через переменные окружения описаны в отчёте этапа 1.
+The data, private key and certificate are in `data/`. Restrict access to your Windows account and do not publish this directory. After upgrading, stop the server and back up `officebridge.db` together with `objects`. Protect the certificate, key and configuration separately. The new database alone does not contain file contents. The Stage 1 report describes the environment variables.
 
-## Windows-агент
+## Windows agent
 
-В подготовленном окружении откройте `start_agent.bat`. Для новой установки нужен Python 3.12 с Tcl/Tk и виртуальное окружение из раздела «Локальный запуск». Установите зависимость агента из корня проекта:
+In the prepared environment, open `start_agent.bat`. A fresh installation from source requires Python 3.12 with Tcl/Tk and the virtual environment described in [Local startup](#local-startup). Install the agent dependency from the project root.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-agent.txt
 .\start_agent.bat
 ```
 
-Для первого опыта используйте [отдельный тестовый сервер и пустую локальную папку](docs/STAGE_2_REPORT.md#manual). Выдача токена отменяет прежний токен этого сервера. После запуска обмена содержимое выбранной папки будет доступно всем пользователям общей папки.
+For your first trial, use an [isolated test server and an empty local folder](docs/STAGE_2_REPORT.md#manual). Issuing a token revokes the previous token on that server. Once synchronization starts, all users of the shared folder will have access to the selected folder's contents.
 
-1. Войдите в браузере как администратор. В «Настройках» выдайте токен и вставьте его в агент.
-2. Укажите адрес HTTPS и отдельную папку вне проекта. Для локального самоподписанного сертификата выберите проверенный файл `localhost.crt` своего сервера. Закрытый ключ передавать не нужно.
-3. Нажмите «Запустить». Первая сверка объединяет файлы. Интервал по умолчанию 10 секунд. «Пауза» останавливает цикл и открывает настройки для изменения.
-4. Не удаляйте служебную подпапку `.officebridge`. Для последней подтверждённой версии, локальной корзины и временных файлов нужен дополнительный запас места. Автозапуск при входе в Windows включается только по явному выбору пользователя.
+1. Sign in as an administrator in the browser. Issue a token in Settings and paste it into the agent.
+2. Enter the HTTPS address and select a dedicated folder outside the project. For a local self-signed certificate, select the verified `localhost.crt` from your server. Never supply the private key.
+3. Click Start. The first synchronization merges files. The default interval is 10 seconds. Pause stops the cycle and lets you edit settings.
+4. Keep the `.officebridge` subfolder intact. Allow additional space for the last confirmed copy, the local recycle bin and temporary files. Startup at Windows sign-in requires an explicit user choice.
 
-## Автоматические тесты
+## Automated tests
 
-Полный набор требует Windows и установленного Microsoft Edge. Команды запускаются в корне проекта при наличии `.venv`.
+The full suite requires Windows and Microsoft Edge. Run these commands in the project root with `.venv` present.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
 .\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
 ```
 
-Тесты используют временные базы и отдельные локальные порты.
+The tests use temporary databases and separate local ports.
 
-## Безопасность
+## Security
 
-Использовать только с разрешения владельцев сетей и данных. Не публиковать рабочие конфигурации, адреса внутренней инфраструктуры, ключи, пароли, токены и пользовательские файлы. Сервис не предназначен для удалённого выполнения команд или доступа ко всей локальной сети.
+Use OfficeBridge only with permission from network and data owners. Do not publish operational configurations, internal infrastructure addresses, keys, passwords, tokens or user files. The service must not allow remote command execution or access to the entire local network.
 
-Лицензия пока не выбрана.
+## License
+
+OfficeBridge is licensed under the [Apache License, Version 2.0](LICENSE).
+
+Third-party components retain their own licenses and attribution notices.

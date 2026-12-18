@@ -1,8 +1,16 @@
-# Правила разработки OfficeBridge
+# OfficeBridge development rules
 
-## Стандарт авторства
+OfficeBridge is an international open-source project of Magnetoring LLC (Armenia).
 
-Во всех новых собственных исходных файлах OfficeBridge, включая тесты и сценарии запуска, обязательны следующие три строки в заголовке:
+## License
+
+OfficeBridge is licensed under the [Apache License, Version 2.0](LICENSE). Keep the official license text in the root `LICENSE` file unchanged. Do not insert a project header or replace the placeholders in its appendix.
+
+Check license compatibility when adding or updating dependencies. Before publishing installers, executables or container images, review the components actually included. Supply the project license and retain all required third-party licenses, copyright notices and attributions. Follow any applicable source availability requirements. For example, if a distribution includes MPL-2.0-covered files from `certifi`, tell recipients how to obtain the corresponding source under the MPL.
+
+## Authorship standard
+
+Every new OfficeBridge source file written for this project, including tests and launch scripts, must include the following three lines in its header.
 
 ```text
 Author: Vagan Sarukhanov
@@ -10,33 +18,49 @@ Company: Magnetoring LLC (Armenia)
 Email: vagan@magnetoring.am
 ```
 
-Использовать синтаксис комментариев соответствующего формата. Сразу после блока указывать фактическую дату создания в формате `Date: DD.MM.YYYY`. Сохранять существующие даты и обязательные начальные директивы файлов. В форматы без поддержки комментариев заголовок не вставлять.
+Use the comment syntax of the file format. Immediately after this block, record the actual creation date as `Date: DD.MM.YYYY`. Preserve existing dates and mandatory opening directives. Do not insert headers into formats that do not support comments, including JSON.
 
-При подготовке установщиков, исполняемых файлов и релизов OfficeBridge использовать эти же сведения в метаданных и сопроводительных материалах. Не изменять сторонние библиотеки, лицензии и уведомления об авторстве сторонних разработчиков.
+Use the same attribution in metadata and accompanying materials for OfficeBridge installers, executables and releases. Leave third-party libraries, licenses and attribution notices unchanged.
 
-## Источник требований
+## Language policy
 
-Перед началом работы прочитать README.md и docs/SPECIFICATION.md. При противоречиях или недостатке требований запросить решение автора. Не менять согласованное ТЗ и архитектуру самостоятельно.
+English is the official language of the public GitHub repository. Write documentation, technical reports, source comments, commit messages, release descriptions and contributor instructions in English. Use English names for code identifiers and language resource keys.
 
-## Порядок работы
+Keep `README.md` in English. Stage 2.1 will add `README.ru.md` and `README.hy.md` with reciprocal language links and translate existing source comments into English. These localized READMEs and application translations are intentional exceptions to the repository language policy.
 
-- Работать строго по одному согласованному этапу. Начинать с v0.1; не реализовывать последующие версии без согласования.
-- Перед изменениями проверить состояние Git, существующие файлы и тесты. Предложить краткий план и дождаться согласования.
-- Использовать документированные API и поддерживаемые библиотеки. Не добавлять зависимости без обоснования.
-- Не перезаписывать чужие изменения, не выполнять разрушительные команды, не делать commit/push без разрешения.
-- После реализации запускать соответствующие автоматические тесты и сообщать команды, результаты, изменённые файлы и оставшиеся ограничения. Не выдавать непроверенное за проверенное.
-- Объёмные отчёты сохранять в файлах. В терминале выводить только краткое резюме объёмом не более десяти строк.
-- Обновлять README при изменении порядка установки или запуска.
+Keep user-facing content multilingual. From Stage 2.1, use stable language-independent message identifiers and UTF-8 JSON files in the shared `locales/` directory. English (`en`) is the base and fallback language. Russian (`ru`) and Armenian (`hy`) are required. Automatically discover translations and validate JSON, keys and formatting parameters. A translator must be able to add a language without changing code. Prepare English translator instructions in `CONTRIBUTING.md` during Stage 2.1, covering GitHub forks and pull requests.
 
-## Безопасность
+Display each language name in its own language. Changing the interface language must preserve user file and directory names. Treat translations as data. Reject executable code and unsafe HTML markup in language resources.
 
-- Репозиторий публичный. Не помещать в него секреты, реальные адреса инфраструктуры, данные пользователей и рабочие конфигурации. Использовать обезличенные примеры и синтетические тестовые данные.
-- Проверять авторизацию каждой операции, изоляцию пользователей и агентов, безопасную обработку путей и файлов, лимиты и конфликты синхронизации.
-- Не отключать проверку TLS. Не реализовывать произвольное удалённое выполнение команд, сетевые туннели или доступ к ресурсам вне согласованных папок и принтеров.
-- Не выводить секреты в логи или отчёты. Проверять изменения на случайное включение секретов перед коммитом.
+Communicate with the project author in Russian. Discuss technical decisions and provide terminal summaries in Russian.
 
-## Развёртывание
+## Sources of requirements
 
-Разработка и тестирование сначала локально. Не подключаться к рабочему VPS, не устанавливать ПО и не изменять сетевые службы без отдельного разрешения автора. Перед развёртыванием согласовать резервное копирование, проверку совместимости с действующими службами и порядок отката.
+Read [README.md](README.md) and [docs/SPECIFICATION.md, revision 1.2](docs/SPECIFICATION.md) before starting work. Consult the [development plan](docs/DEVELOPMENT_PLAN.md) for the agreed sequence. Ask the author to resolve conflicting or incomplete requirements. Do not change the agreed specification or architecture independently.
 
-Переход к следующему шагу — после подтверждения автора.
+## Workflow
+
+- Work on one approved stage at a time, starting with v0.1. Do not implement later stages or versions without approval. Keep the architecture compact and justify any additional complexity.
+- The author authorizes work and confirms transitions. The architect reviews technical decisions and results with the author. Codex implements the approved scope, checks the results and reports back. A roadmap entry alone does not authorize implementation.
+- Before making changes, check Git status, existing files and tests. Propose a short plan and wait for approval.
+- Use documented APIs and supported libraries. Justify every new dependency.
+- Preserve other contributors' changes and avoid destructive commands.
+- Only Codex performs project commits and pushes. Each operation requires separate authorization from the author covering that operation and the agreed English commit message. Approval of a stage does not authorize a commit or push.
+- After implementation, run the relevant automated tests. Report commands, results, changed files and remaining limitations. Distinguish verified results from assumptions.
+- Save lengthy reports in files. Limit terminal output to a brief Russian summary of at most ten lines.
+- Update the README whenever installation or launch procedures change.
+
+## Security
+
+- The repository is public. Keep secrets, actual infrastructure addresses, user data and operational configurations out of it. Use anonymized examples and synthetic test data.
+- Check authorization for every operation, isolation of users and agents, safe path and file handling, limits and synchronization conflicts.
+- Keep TLS verification enabled. Do not implement arbitrary remote command execution, network tunnels or access outside the approved folders and printers.
+- Never expose secrets in logs or reports. Before committing, inspect changes for accidentally included secrets.
+
+## Deployment and updates
+
+Develop and test locally first. Obtain separate authorization from the author before accessing the production VPS, installing software or changing network services. Agree on backups, compatibility checks for existing services and a rollback procedure before deployment.
+
+Stage 3.1 separates development from operation. Keep programs separate from data and settings. Verify package authenticity, integrity and API compatibility before updating. Back up data before migration and test rollback to a compatible release. Updates may be started manually in v0.1.
+
+Proceed to the next step only after the author's confirmation.

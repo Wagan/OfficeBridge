@@ -1,54 +1,101 @@
-# OfficeBridge. План разработки v0.1
+# OfficeBridge development plan for v0.1 and roadmap to v1.0
 
-Автор проекта: Ваган Саруханов
+Project author — Vagan Sarukhanov
 
-Основание: [Техническое задание, редакция 1.1](SPECIFICATION.md)
+Basis — [Technical specification, revision 1.2](SPECIFICATION.md), with the architectural additions agreed on 18.12.2026.
 
-Статус: на согласовании.
+**Status.** The original v0.1 plan was submitted for approval and subsequently accepted. Stages 1, 1.1 and 2 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. Stage 2.1 is next and requires separate authorization to begin.
 
-**Цель** — обеспечить небольшой офис двусторонним обменом файлами между одной общей папкой Windows и браузерами нескольких пользователей. Один агент сам подключается к серверу по HTTPS. Входящие порты на офисном ПК не нужны.
+**Goal.** Provide a small office with bidirectional file exchange between one shared Windows folder and several users' browsers. A single agent initiates HTTPS connections to the server. No inbound ports are needed on the office PC.
 
-## Минимальная архитектура
+## Minimal architecture
 
-- **Сервер** — Python, FastAPI и SQLite. В `server/` достаточно модулей API, авторизации, работы с БД и файлами. Содержимое и корзина хранятся отдельно от веб-корня. В БД нужны учётные записи, сеансы, данные одного агента с проверочным значением токена, каталог с хешами и отметками корзины, журнал операций.
-- **Веб-интерфейс** — HTML, CSS и JavaScript в `web/`. Пользователь работает с файлами и корзиной. Администратор дополнительно управляет пользователями и токеном агента. Интерфейс на русском языке.
-- **Windows-агент** — Python. В `agent/` достаточно графического интерфейса, HTTPS-клиента и модуля сверки. Локально вне папки обмена сохранять последнее подтверждённое состояние по относительным путям, типам объектов и SHA-256. Токен хранить защищённо.
-- **Проверки и запуск** — pytest в `tests/`, Docker Compose и Nginx для Ubuntu 24.04 LTS. В репозитории допустимы только обезличенные настройки и синтетические данные.
+- **Server** — Python, FastAPI and SQLite. Keep API, authorization, database and file handling modules in `server/`. Store file contents and recycle bin data outside the web root. The database holds accounts, sessions, one agent's details and token verifier, the file catalog with hashes and recycle bin markers, and the operation log.
+- **Web interface** — HTML, CSS and JavaScript in `web/`. Users manage files and the recycle bin. Administrators also manage users and the agent token. The interface delivered through Stage 2 is in Russian.
+- **Windows agent** — Python. Keep the GUI, HTTPS client and synchronization module in `agent/`. Persist the last confirmed state locally outside the exchange folder using relative paths, object types and SHA-256. Protect the token.
+- **Testing and startup** — pytest in `tests/`, Docker Compose and Nginx for Ubuntu 24.04 LTS. Only anonymized settings and synthetic test data may enter the repository.
+- **Localization from Stage 2.1** — one shared `locales/` directory for language resources. Keep translated text independent of application logic and API identifiers.
+- **Delivery from Stage 3.1** — separate development tools, installed components and persistent user data. Keep installation and update procedures independent of the source checkout.
 
-## Этап 1. Сервер и веб-интерфейс
+## Stage 1. Server and web interface
 
-Реализовать вход, две роли, регистрацию единственного агента с индивидуальным отзываемым токеном, отображение его состояния и журнал. Добавить работу с вложенными каталогами, загрузку, скачивание, создание, переименование, удаление через корзину и восстановление. Подготовить API сверки с проверкой ожидаемого состояния перед изменением файла.
+Implement sign-in, two roles, registration of one agent with an individual revocable token, agent status and logging. Support nested directories, uploads, downloads, creation, renaming, deletion through the recycle bin and restoration. Prepare a synchronization API that checks expected state before modifying a file.
 
-Проверять полномочия при каждом запросе, пути, имена, размеры и общий лимит с учётом корзины и временных файлов. Принимать загрузки во временный файл и публиковать после проверки SHA-256. Защитить пароли и токены от раскрытия.
+Check privileges on every request. Validate paths, names, sizes and total storage limits including the recycle bin and temporary files. Receive uploads into temporary files and publish them after SHA-256 verification. Protect passwords and tokens from disclosure.
 
-**Приёмка.** Несколько пользователей работают с общей папкой через браузер. Обычный пользователь не может управлять доступом. Тестовый клиент подтверждает отзыв токена. Проверки запрещают выход за корень, превышение квоты и перезапись изменившегося файла. Удалённое восстанавливается без перезаписи одноимённого объекта.
+**Acceptance.** Multiple users can access the shared folder through the browser. Regular users cannot administer access. A test client confirms token revocation. Checks prevent directory traversal, quota violations and overwriting a file that has changed. Restoring a deleted item cannot overwrite an existing item with the same name.
 
-## Этап 2. Windows-агент и файловая синхронизация
+## Stage 1.1. Server stabilization
 
-Добавить простой интерфейс настройки подключения, папки, интервала и автозапуска при входе в Windows. Показывать состояние, ошибки и журнал. Сверять дерево по умолчанию каждые 10 секунд.
+Move file contents from SQLite BLOBs into protected storage, retaining metadata, checksums and references in SQLite. Rehearse migration on a copy, back up before switching and verify rollback. Stream transfers, preserve quota and integrity checks, handle connection resets and check shutdown with Ctrl+C.
 
-- Сравнивать локальное и серверное состояние с последним подтверждённым. Переносить односторонние изменения в обе стороны. Обновлять сохранённое состояние после проверки результата.
-- При разных правках сохранять обе версии под разными именами. При удалении против правки сохранять изменённый файл и удалённую версию в корзине. Если места недостаточно, остановить спорную операцию и сообщить об ошибке.
-- Не распространять удаления при недоступности папки, неполном сканировании или отсутствии подтверждённой базы сравнения. После обрыва автоматически сверить состояние и повторить незавершённую передачу целиком.
+**Acceptance.** Verify metadata and file contents, recovery from interrupted transfers and port release. The [Stage 1 report](STAGE_1_REPORT.md) records the original implementation. The [Stage 1.1 report](STAGE_1_1_REPORT.md) records stabilization and the separately authorized migration on 17.12.2026.
 
-**Приёмка.** Файлы, включая пустые, и вложенные каталоги синхронизируются в обоих направлениях. Хеши совпадают. Смена интервала и автозапуск работают. После перезапуска, конфликта или отключения папки данные сохраняются.
+## Stage 2. Windows agent and file synchronization
 
-## Этап 3. Комплексное локальное тестирование
+Provide a simple interface for connection settings, folder selection, synchronization interval and startup at Windows sign-in. Display status, errors and a log. The default comparison interval is 10 seconds.
 
-На локальном стенде с HTTPS выполнить `python -m pytest -q`. Проверить совместную работу сервера, браузера и Windows-агента. Дополнительно испытать GUI и автозапуск на Windows.
+- Compare local and server state with the last confirmed common state. Propagate one-sided changes in either direction. Update confirmed state only after verifying the result.
+- Keep different edits as separate files. If one side deletes a file while the other edits it, keep the modified file and retain the deleted version in the recycle bin. If space is insufficient, stop the disputed operation and report the error.
+- Do not propagate deletions if the folder is unavailable, the scan is incomplete or there is no confirmed baseline. Resume synchronization automatically after disconnection and resend any unfinished file in full.
 
-Проверить отказ без авторизации, отзыв доступа, недействительный сертификат, небезопасные пути и ссылки, заполнение хранилища, одновременные правки, корзину, пропадание папки, потерю связи и повтор после потери ответа. Восстановить БД, файлы и конфигурацию из тестовой резервной копии.
+**Acceptance.** Files, including zero-length files, and nested directories synchronize in both directions. Hashes match. Changing the interval and startup settings works. Restarting, resolving a conflict or losing the folder does not cause data loss. See the [Stage 2 report](STAGE_2_REPORT.md) for the actual test scope, manual acceptance and final adjustments.
 
-**Приёмка.** Подтверждены локальные сценарии §§ 3.1 и 9 ТЗ. Нет потери данных, повторных копий из-за сетевых сбоев и доступа за пределы разрешённых ресурсов. Результаты автоматических и ручных проверок зафиксированы отдельно. Блокирующие дефекты устранены.
+## Stage 2.1. Multilingual support
 
-## Этап 4. Развёртывание на VPS и практические испытания
+1. Create shared UTF-8 resources `locales/en.json`, `locales/ru.json` and `locales/hy.json`. Use English as the base and fallback language. Define stable English message identifiers independent of display language.
+2. Move user-facing labels, messages, errors and log messages into the resources. Keep formatting parameters separate from translated text. Add language selection and persistence in the web interface and Windows agent. Display each language name in its own language. Keep file and directory names unchanged when switching languages.
+3. Discover translation files automatically, allowing contributors to add languages without code changes. Validate file structure, UTF-8, key coverage and formatting parameters automatically against the English base. Reject executable code and unsafe HTML markup in language resources.
+4. Translate existing source comments into English. Keep the main README in English. Add `README.ru.md` and `README.hy.md` with links to switch between all three editions.
+5. Write `CONTRIBUTING.md` in English. Explain how to fork the GitHub project, add or correct a translation, run checks and submit a pull request.
 
-После приёмки этапа 3 согласовать с автором проверку совместимости с действующими службами, резервное копирование и откат. Получить отдельное разрешение на подключение к VPS и развёртывание. До изменений проверить ресурсы, порты, VPN и маршрутизацию, подготовить резервную копию. Развернуть сервер через Docker Compose и Nginx с HTTPS в пределах выданного разрешения.
+**Acceptance.** Switch between English, Russian and Armenian in both interfaces and restart them to verify saved preferences. Test fallback for unavailable languages and missing messages. Confirm detection of a new language without source changes and rejection of invalid resources. Inspect Armenian glyphs, long labels, dialog layout, errors, log entries and terminology. Check the README links and translator workflow. Confirm that the selectors display English, Русский and Հայերեն in every interface language. Compare file and directory names before and after each switch. Include resources containing executable code and unsafe HTML in the rejection tests.
 
-**Приёмка.** Офисный ПК и браузер в разных сетях успешно обмениваются файлами. Проверены целостность, восстановление после разрыва, конфликты, корзина, журнал, квота и отзыв доступа. Действующие службы и сеть работают штатно. Автор подтвердил результаты практических испытаний.
+## Stage 3. Comprehensive local testing
 
-## Порядок работы и границы
+Run `python -m pytest -q` on a local HTTPS test installation. Verify the server, browser and Windows agent together. Test the GUI and actual startup at Windows sign-in separately on Windows.
 
-После каждого этапа представить результаты проверок и дождаться подтверждения автора. Установка ПО, изменения сетевых служб и рабочее развёртывание требуют отдельного разрешения.
+Test denial of unauthenticated access, revocation, invalid certificates, unsafe paths and links, storage exhaustion, concurrent edits, the recycle bin, folder disappearance, connection loss and retry after losing a response. Restore the database, files and configuration from a test backup. Repeat critical user scenarios across the supported languages.
 
-Для последующих версий отложены несколько пространств и агентов на одну папку, сложные права, полная история версий, докачка и усложнение синхронизации. Печать развивается отдельно по ТЗ — PDF в v0.2, дополнительные форматы в v0.3, интеграция с Windows в v1.0 после проверки совместимости.
+**Acceptance.** Confirm the local scenarios from Sections 3.1 and 9 of the specification that apply through Stage 3. Verify that network failures cause neither data loss nor duplicate copies and that access stays within authorized resources. Record automated and manual results separately. Resolve all blocking defects.
+
+## Stage 3.1. Builds, installation and updates
+
+1. Separate development and operating environments. Package the Windows agent as a standalone application with an installer. Prefer PyInstaller and Inno Setup. Installation and use must require no Python, Git or Codex on the user's PC.
+2. Build Docker images for the server and provide installation and update scripts with instructions. Store user data and settings separately from installed software.
+3. Version the server and agent independently. Document supported API combinations and check compatibility before switching versions. Prepare stable releases for distribution through GitHub Releases.
+4. Verify package authenticity and integrity before applying an update. In v0.1, users may initiate updates manually. Preserve files, settings, tokens, certificates and synchronization state. Back up before data migrations and document safe rollback to a compatible earlier version.
+
+**Acceptance.** Test first installation, an update of each component and rollback in an isolated environment. Check that the installer works without development tools and that the server installation scripts work with the supplied images. Confirm rejection of corrupted or untrusted packages and incompatible API combinations. Verify backups, retained credentials, file checksums and continued synchronization after upgrading and rolling back.
+
+## Stage 4. VPS deployment and practical trials
+
+After Stage 3 acceptance, review compatibility with existing services, backups and rollback with the author. Complete Stage 3.1 and obtain its acceptance before deployment. Obtain separate authorization to access the VPS and deploy. Check resources, ports, VPNs and routing and prepare a backup before making changes. Deploy the server with Docker Compose and Nginx over HTTPS within the scope of the authorization.
+
+**Acceptance.** An office PC and a browser on different networks exchange files successfully. Verify integrity, recovery from disconnection, conflicts, the recycle bin, logs, quotas and access revocation. Existing services and networking remain operational. The author confirms the practical trial results.
+
+## Stage 5. v0.2 — remote PDF printing
+
+Use the existing server and Windows agent. Publish selected office printers and their capabilities. Let users submit PDFs from the browser, choose supported print settings and follow job status. Queue jobs and prevent duplicate submissions after reconnection.
+
+**Acceptance.** A browser-submitted PDF prints on the selected authorized office printer. Status and errors are visible. Reconnection does not resubmit the job.
+
+## Stage 6. v0.3 — extended printing
+
+Add DOCX, XLSX and common image formats. Automatically prepare these files for printing using available conversion tools.
+
+**Acceptance.** Each supported format prints without manual conversion to PDF.
+
+## Stage 7. v1.0 — direct Windows printing
+
+Investigate IPP/IPPS feasibility, compatibility with Windows printing, required permissions and security policies. Confirm technical feasibility before integrating remote printers into the standard Windows print subsystem.
+
+**Acceptance.** Users with the necessary permissions can print directly from Windows applications via IPP/IPPS. Unauthorized access remains blocked.
+
+## Workflow and scope
+
+Present verification results and wait for the author's confirmation after each stage. The architect reviews decisions and results with the author. Codex implements the approved scope and reports the outcome. Installation of software, changes to network services and production deployment each require separate authorization. Only Codex performs project commits and pushes, after separate authorization from the author for the operation and agreement on the English commit message.
+
+Follow the [authorship and language rules](../AGENTS.md). English is the official language of the public repository. Communication with the author, technical discussions and terminal summaries remain in Russian.
+
+Multiple spaces, multiple agents per folder, complex permissions, complete version history, partial download resumption and more complex synchronization are deferred to later releases. Printing follows its own sequence under the specification, with PDF in v0.2, additional formats in v0.3 and Windows integration in v1.0 after compatibility and feasibility checks.

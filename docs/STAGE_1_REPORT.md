@@ -1,95 +1,97 @@
-# OfficeBridge v0.1. Отчёт по этапу 1
+# OfficeBridge v0.1. Stage 1 report
 
-Автор проекта: Ваган Саруханов
+Project author — Vagan Sarukhanov
 
-Дата проверки: 16.12.2026
+Verification date — 16.12.2026
 
-Основание: [ТЗ 1.1](SPECIFICATION.md) и [план разработки](DEVELOPMENT_PLAN.md).
+Stage 1 was assessed against specification revision 1.1 and the [development plan](DEVELOPMENT_PLAN.md). The [current specification](SPECIFICATION.md) is revision 1.2.
 
-**Результат.** Сервер и русскоязычный веб-интерфейс готовы к локальной приёмке на Windows. Для запуска в этой рабочей папке откройте `start_server.bat`. Автоматические проверки пройдены. Приёмку автором ещё предстоит провести.
+**Result at the time of this report.** The server and Russian-language web interface were ready for local acceptance testing on Windows. Open `start_server.bat` to start the server in this workspace. The automated checks passed. Acceptance by the author was still pending.
 
-## Что реализовано
+**Subsequent history.** The author accepted Stage 1. This report retains the original BLOB storage design and Stage 1 test results. See [Stage 1.1](STAGE_1_1_REPORT.md) for the later migration and streaming implementation. Interface labels below are translated from the Russian build.
 
-- Одна общая папка для всех авторизованных пользователей, вложенные и пустые каталоги, создание пустого файла, загрузка, скачивание, явная замена, переименование и перенос в корзину.
-- Восстановление из корзины под исходным или другим именем. Удалённая папка восстанавливается с содержимым. Если родитель тоже в корзине, сначала восстановите его. Отдельно удалённые ранее файлы остаются в корзине. Только администратор может окончательно удалить объект из корзины после ввода его имени. После окончательного удаления родителя отдельно удалённые потомки можно восстановить в корне.
-- Вход по логину и паролю, выход, роли администратора и пользователя. Администратор добавляет и блокирует пользователей, снимает блокировку, видит последние 100 записей журнала из 2000 хранимых. Блокировка прекращает действующие сеансы. Пароли хешируются с индивидуальной солью через scrypt. Сессия действует до 8 часов. После 10 неудачных попыток в минуту вход временно ограничивается для всего локального сервера.
-- Регистрация одного агента выдачей индивидуального токена. Новый токен заменяет старый. При отзыве доступ прекращается. Отображается время последнего сообщения агента. До этапа 2 ожидаемо отсутствие подключённого Windows-агента.
-- Обязательный HTTPS, проверка полномочий, защищённая cookie, проверка источника и специального заголовка изменяющих запросов, отсутствие открытого доступа к базе и ключу. Пароли и токены не включаются в журнал. В БД сохраняются только хеши секретов авторизации.
-- Файлы хранятся как BLOB в SQLite. Пользовательское имя не используется как путь в файловой системе сервера. Проверяются компоненты имён, системные имена Windows, разделители, коллизии регистра и тип родительского объекта. База и рабочие данные недоступны через раздачу веб-ресурсов.
-- При загрузке сервер сверяет размер и SHA-256 до записи. Скачиваемые данные проверяются сервером и браузером. Изменения каталога, запись файла, увеличение ревизии и аудит выполняются одной транзакцией. Прерванная загрузка не публикуется.
-- При изменении дерева сервер сверяет номер ревизии. Если другой клиент успел изменить данные, устаревшая запись отклоняется. Исходный локальный файл остаётся у пользователя. Обновите список, снова выберите файл через «Загрузить файл» и при совпадении имён задайте другое имя. Явная замена после подтверждения не сохраняет предыдущую версию. Автоматическая сверка двух копий относится к этапу 2.
+## Implemented functionality
 
-## Структура и зависимости
+- One shared folder for all authenticated users, nested and empty directories, creation of empty files, upload, download, explicit replacement, renaming and moving items to the recycle bin.
+- Restore items under their original names or new names. Restoring a deleted folder restores its contents. If its parent is also in the recycle bin, restore the parent first. Files deleted separately beforehand remain in the recycle bin. Only an administrator can permanently delete an item from the recycle bin, after typing its name. If a parent is permanently deleted, descendants deleted separately can be restored at the root.
+- Sign-in with a login and password, sign-out, and administrator and user roles. Administrators can add, block and unblock users and view the most recent 100 of the 2,000 retained log entries. Blocking a user terminates active sessions. Passwords are hashed with scrypt and an individual salt. A session lasts up to 8 hours. After 10 failed attempts within a minute, sign-in is temporarily restricted across the local server.
+- Register one agent by issuing an individual token. A new token replaces the old one. Revocation terminates access. The interface displays the time of the agent's most recent message. No Windows agent connection was expected until Stage 2.
+- Mandatory HTTPS, permission checks, a secure cookie, origin validation and a special header for requests that change data. The database and key are not publicly accessible. Passwords and tokens are excluded from the log. Only hashes of authentication secrets are stored in the database.
+- Stage 1 stores files as SQLite BLOBs. User-supplied names never become server filesystem paths. Checks cover name components, Windows reserved names, separators, case collisions and the type of the parent object. The web resource handler cannot serve the database or operational data.
+- The server verifies size and SHA-256 before writing an upload. Both the server and browser verify downloaded data. Catalog changes, file writes, revision increments and audit records share one transaction. An interrupted upload is never published.
+- The server checks the revision number on tree changes. If another client has already changed data, the server rejects the stale write. The user's original local file remains intact. Refresh the list, select the file again using Upload file and supply another name if prompted. Explicit replacement after confirmation does not retain the old version. Automated comparison of both copies belongs to Stage 2.
 
-| Путь | Назначение |
+## Structure and dependencies
+
+| Path | Purpose |
 |---|---|
-| `start_server.bat` | Запуск из корня проекта через подготовленную .venv |
-| `server/__init__.py`, `server/__main__.py` | Пакет, первый администратор, локальный сертификат, параметры и запуск Uvicorn |
-| `server/app.py` | FastAPI, сессии, роли, файловые операции, состояние и токен агента |
-| `server/store.py` | Схема SQLite, транзакции, пароли, проверки имён, корзина и журнал |
-| `web/index.html`, `web/style.css`, `web/app.js` | Русский интерфейс на HTML, CSS и JavaScript без сборки и внешних ресурсов |
-| `requirements.txt` | FastAPI для REST, Uvicorn для HTTPS-сервера, cryptography для выпуска локального сертификата |
-| `requirements-test.txt` | pytest для тестов, HTTPX для проверяемых HTTPS-запросов, Playwright для управления установленным Edge |
-| `tests/conftest.py`, `tests/test_server.py` | Изолированный тестовый сервер и проверки API |
-| `tests/test_launcher.py`, `tests/test_web.py` | Инициализация, BAT и сценарий браузера |
-| `README.md`, `docs/STAGE_1_REPORT.md` | Запуск, тесты, результаты и приёмка |
+| `start_server.bat` | Start from the project root using the prepared .venv |
+| `server/__init__.py`, `server/__main__.py` | Package, first administrator, local certificate, settings and Uvicorn startup |
+| `server/app.py` | FastAPI, sessions, roles, file operations, agent status and token |
+| `server/store.py` | SQLite schema, transactions, passwords, name validation, recycle bin and log |
+| `web/index.html`, `web/style.css`, `web/app.js` | Russian interface using HTML, CSS and JavaScript with no build step or external resources |
+| `requirements.txt` | FastAPI for REST, Uvicorn for HTTPS and cryptography for local certificate generation |
+| `requirements-test.txt` | pytest for testing, HTTPX for verified HTTPS requests and Playwright for driving the installed Edge browser |
+| `tests/conftest.py`, `tests/test_server.py` | Isolated test server and API checks |
+| `tests/test_launcher.py`, `tests/test_web.py` | Initialization, BAT launcher and browser scenario |
+| `README.md`, `docs/STAGE_1_REPORT.md` | Startup, tests, results and acceptance |
 
-Таблицы SQLite — `users`, `sessions`, `settings`, `entries`, `events`. Запись настроек содержит текущую ревизию, хеш токена и время последнего сообщения агента. В каталоге хранятся родитель, имя, тип, байты, SHA-256 и принадлежность к группе удаления. Каталог корзины входит в ту же БД.
+The SQLite tables are `users`, `sessions`, `settings`, `entries` and `events`. The settings record contains the current revision, token hash and time of the last agent message. The catalog stores the parent, name, type, bytes, SHA-256 and deletion group. The recycle bin catalog resides in the same database.
 
-## Запуск в Windows
+## Starting on Windows
 
-1. В этой рабочей папке виртуальное окружение и зависимости уже подготовлены. Для новой копии проекта выполните команды из [README](../README.md#локальный-запуск). Проверено на Python 3.12.10.
-2. Запустите `start_server.bat` двойным щелчком. При первом запуске задайте логин из букв, цифр, точек, дефисов или подчёркиваний длиной до 48 знаков. Введите и подтвердите пароль от 12 до 128 символов. Ввод пароля скрыт. Сохраните его в безопасном месте, функции сброса пока нет.
-3. Оставьте окно открытым. Дождитесь адреса и контрольной суммы локального сертификата. Сервер привязан к IPv4-адресу обратной связи. Другие компьютеры к этому запуску подключиться не могут.
-4. После настройки доверия откройте [https://localhost:8443](https://localhost:8443). Можно использовать [https://127.0.0.1:8443](https://127.0.0.1:8443). Для последовательной проверки используйте один и тот же адрес.
-5. Остановка — Ctrl+C в окне сервера. Если командный интерпретатор запросит завершение пакетного файла, подтвердите. Повторный запуск сохраняет данные и сертификат.
+1. The virtual environment and dependencies were prepared in this workspace. For a fresh project copy, follow the [README](../README.md#local-startup). Tested with Python 3.12.10.
+2. Double-click `start_server.bat`. At first startup, choose a login of up to 48 characters using letters, digits, periods, hyphens or underscores. Enter and confirm a password of 12–128 characters. Input is hidden. Keep the password in a safe place. Password reset is not yet available.
+3. Keep the window open. Wait for the local certificate checksum and server address. The server binds to the IPv4 loopback address. Other computers cannot connect to this instance.
+4. After configuring trust, open [https://localhost:8443](https://localhost:8443). You may also use [https://127.0.0.1:8443](https://127.0.0.1:8443). Use the same address throughout the test.
+5. Press Ctrl+C in the server window to stop it. If the command interpreter asks whether to terminate the batch job, confirm. Restarting retains data and the certificate.
 
 <a id="https"></a>
-### Доверие локальному сертификату
+### Trusting the local certificate
 
-Сервер создаёт самоподписанный сертификат сроком на 365 дней только для localhost и 127.0.0.1. До настройки доверия браузер может отклонить соединение. Не отключайте проверку TLS и не вводите пароль на странице с предупреждением.
+The server generates a self-signed certificate valid for 365 days for localhost and 127.0.0.1 only. Until trust is configured, the browser may refuse the connection. Do not disable TLS verification or enter a password on a page displaying a certificate warning.
 
-Если правила компьютера разрешают доверять локальному сертификату, выполните в отдельном PowerShell из каталога проекта следующую проверку. Она рассчитана на стандартное расположение данных.
+If computer policy permits trusting a local certificate, run the following check in a separate PowerShell window from the project directory. The command assumes the default data location.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\data\localhost.crt
 ```
 
-Сравните все цифры и буквы хеша файла со строкой «SHA-256 файла» в окне запущенного сервера. Регистр букв не важен. Если хеши отличаются, остановитесь. При совпадении и согласии на добавление доверия откройте именно этот `localhost.crt`, выберите «Установить сертификат» → «Текущий пользователь» → «Поместить все сертификаты в следующее хранилище» → «Доверенные корневые центры сертификации». Не импортируйте закрытый ключ и не добавляйте сертификат для всего компьютера. Перезапустите Edge и проверьте отсутствие предупреждений. Если установка запрещена политикой, обратитесь к администратору компьютера.
+Compare every digit and letter of the file hash against the File SHA-256 line in the running server's window. Letter case does not matter. Stop if the hashes differ. If they match and you agree to add trust, open that exact `localhost.crt` and choose Install Certificate → Current User → Place all certificates in the following store → Trusted Root Certification Authorities. Do not import the private key or install the certificate for the entire computer. Restart Edge and check that warnings are gone. If policy prevents installation, contact the computer administrator.
 
-Доверие сохраняется после остановки сервера. Чтобы отменить его, откройте `certmgr.msc` для текущего пользователя, найдите добавленный сертификат в том же хранилище и сверьте отпечаток в свойствах с отпечатком открытого файла `localhost.crt`. Удаляйте только совпадающую запись. Отпечаток сертификата в свойствах и SHA-256 файла — разные значения. Автоматически системное доверие не изменялось. Ручной импорт в пользовательский профиль не проверялся.
+Trust persists after the server stops. To remove it, open `certmgr.msc` for the current user, locate the added certificate in the same store and compare its thumbprint in Properties with that of the opened `localhost.crt` file. Remove only the matching entry. The certificate thumbprint in Properties and the SHA-256 of the file are distinct values. The application did not automatically modify system trust. Manual import into the user's profile was not tested.
 
-### Настройки и ограничения
+### Settings and limitations
 
-| Переменная окружения | По умолчанию | Назначение |
+| Environment variable | Default | Purpose |
 |---|---|---|
-| `OFFICEBRIDGE_DATA` | `data` в корне проекта | Каталог БД, сертификата и закрытого ключа. Для другого расположения укажите полный путь |
-| `OFFICEBRIDGE_PORT` | 8443 | Порт локального HTTPS |
-| `OFFICEBRIDGE_QUOTA_MB` | 512 МиБ | Суммарный лимит содержимого файлов с корзиной и принимаемой загрузкой |
-| `OFFICEBRIDGE_FILE_MB` | 32 МиБ | Максимум на один файл, настраивается от 1 до 128 МиБ |
+| `OFFICEBRIDGE_DATA` | `data` in the project root | Directory for the database, certificate and private key. Use a full path for a different location |
+| `OFFICEBRIDGE_PORT` | 8443 | Local HTTPS port |
+| `OFFICEBRIDGE_QUOTA_MB` | 512 MiB | Total limit for file contents, including the recycle bin and incoming upload |
+| `OFFICEBRIDGE_FILE_MB` | 32 MiB | Maximum individual file size, configurable from 1 to 128 MiB |
 
-Это стартовые значения для локальной проверки. Переменные задаются до запуска BAT. Рабочие данные — `officebridge.db`, `localhost.crt`, `localhost.key`. Ограничьте доступ к каталогу своим пользователем Windows. Каталог `data/` уже исключён из Git. Не размещайте данные в `web/`, не публикуйте базу и ключ. База не шифруется приложением. Для проверки используйте синтетические документы.
+These are initial values for local testing. Set the variables before launching the BAT file. Operational files at this stage were `officebridge.db`, `localhost.crt` and `localhost.key`. Restrict directory access to your Windows account. Git already ignores `data/`. Keep data out of `web/` and never publish the database or key. The application does not encrypt the database. Test with synthetic documents.
 
-Сервер рассчитан на один процесс и одну одновременную загрузку. Файлы обрабатываются в памяти целиком. При замене требуется свободное место на новую копию до завершения записи. Квота учитывает содержимое, служебные страницы SQLite и журнал транзакций дополнительно занимают место на диске. Освобождение квоты не гарантирует уменьшения размера файла БД. Общая ревизия может остановить запись даже при изменении другой папки. Нажмите «Обновить» и проверьте состояние перед повтором. Данные страницы обновляются по запросу.
+The Stage 1 server uses one process and permits one concurrent upload. It processes entire files in memory. Replacement requires enough free space for the new copy until the write completes. The quota counts content. SQLite internal pages and the transaction journal require additional disk space. Releasing quota does not guarantee a smaller database file. The shared revision may block a write even after a change in a different folder. Click Refresh and check current state before retrying. Page data refreshes on request.
 
-## Ручная приёмка через браузер
+## Manual browser acceptance
 
-Используйте синтетические файлы. Для одновременной проверки двух пользователей откройте обычное окно Edge и отдельное окно InPrivate.
+Use synthetic files. To test two users simultaneously, open a regular Edge window and a separate InPrivate window.
 
-| Шаг | Действия | Ожидаемый результат |
+| Step | Actions | Expected result |
 |---|---|---|
-| 1 | Войдите администратором. Откройте «Настройки», создайте пользователя с отдельным паролем. Войдите им в InPrivate | Пользователю доступны общие файлы и корзина. Управление доступом и административный журнал скрыты |
-| 2 | Создайте папку и подпапку, перейдите внутрь, создайте пустой файл. Загрузите небольшой документ, скачайте и сравните с оригиналом через `Get-FileHash` | Дерево и пустой файл видны. SHA-256 загруженного и скачанного файлов совпадают |
-| 3 | Переименуйте файл. Попробуйте создать папку с именем `NUL` или `..` | Переименование сохраняется, запрещённое имя отклоняется |
-| 4 | Откройте одну папку в обоих окнах и обновите списки. В первом замените файл. Во втором попробуйте заменить его без обновления | Вторая замена отклонена. После обновления можно загрузить другую версию под новым именем и скачать обе |
-| 5 | Перенесите папку в корзину, создайте одноимённую папку, затем восстановите исходную | Занятое имя не перезаписывается. Под другим именем возвращается всё содержимое |
-| 6 | В «Настройках» выдайте токен и отзовите его. Заблокируйте пользователя. Обновите второе окно | Статус регистрации меняется, прежняя сессия пользователя больше не работает. Токен отображается при выдаче и не попадает в журнал |
-| 7 | Откройте «Журнал». Остановите и повторно запустите сервер. Войдите снова при необходимости | Видны операции и их исполнители, файлы и пользователи сохранены |
-| 8 | Для проверки лимита задайте в отдельной тестовой папке данных малую квоту, например 1 МиБ, и попробуйте загрузить файл больше неё | Превышение лимита отклонено. При переносе файлов в корзину занятый объём сохраняется |
+| 1 | Sign in as administrator. Open Settings, create a user with a separate password and sign in as that user in InPrivate | The user can access shared files and the recycle bin. Access management and the administrative log are hidden |
+| 2 | Create a folder and subfolder, enter the subfolder and create an empty file. Upload a small document, download it and compare it with the original using `Get-FileHash` | The tree and empty file are visible. The uploaded and downloaded files have matching SHA-256 values |
+| 3 | Rename a file. Try creating a folder named `NUL` or `..` | The rename persists and the forbidden name is rejected |
+| 4 | Open the same folder in both windows and refresh both lists. Replace a file in the first. Try replacing it in the second without refreshing | The second replacement is rejected. After refreshing, upload the other version under another name and download both |
+| 5 | Move a folder to the recycle bin, create another folder with the same name and restore the original | The occupied name is not overwritten. Restoring under another name recovers all contents |
+| 6 | In Settings, issue and revoke a token. Block the user and refresh the second window | Registration status changes and the old user session no longer works. The token is displayed when issued and never logged |
+| 7 | Open the log. Stop and restart the server. Sign in again if required | Actions and actors are visible. Files and users persist |
+| 8 | In a separate test data directory, set a small quota such as 1 MiB and try uploading a larger file | The server rejects the excess. Moving files to the recycle bin does not release space against the quota |
 
-## Автоматические проверки
+## Automated checks
 
-Команды выполнялись из корня проекта на Windows в локальной `.venv`.
+The commands ran from the project root on Windows in the local `.venv`.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m pytest -q --tb=short -x -p no:cacheprovider
@@ -97,16 +99,16 @@ Get-FileHash -Algorithm SHA256 .\data\localhost.crt
 node --check web/app.js
 ```
 
-**Итог pytest — 22 пройдено за 13,30 с, ошибок и пропусков нет.** Проверка зависимостей не выявила нарушений. Проверка синтаксиса JavaScript прошла. Node.js для работы сервера не требуется.
+**pytest result — 22 passed in 13.30 seconds, with no failures or skips.** The dependency check found no problems. JavaScript syntax validation passed. Running the server does not require Node.js.
 
-- 19 проверок API, включая 12 вариантов небезопасных имён. Проверены отказ при недоверенном сертификате, вход и выход, ограничения ролей, блокировка, выдача, смена и отзыв токена, обмен тестовым клиентом, конфликт ревизий, контроль SHA-256, ограничения размера и квоты, вложенные удаления и восстановление.
-- 2 проверки запуска. В первой ввод логина и пароля имитировался, проверены повтор пароля при несовпадении, сохранение хеша, повторное открытие базы и использование того же сертификата. Во второй запускался настоящий BAT с подготовленной временной БД на отдельном порту, проверены HTTPS и вход. Тестовый процесс остановлен.
-- 1 сценарий в установленном Edge без видимого окна. Проверены вход, создание папки, загрузка, скачивание с побайтовым сравнением, корзина, восстановление под другим именем и выход. Playwright передавал запросы через HTTPX с проверкой тестового сертификата. Это не проверка доверия в обычном профиле Edge.
+- **19 API checks**, including 12 unsafe name variants. Tests covered rejection of an untrusted certificate, sign-in and sign-out, role restrictions, blocking, token issuance, rotation and revocation, transfers with a test client, revision conflicts, SHA-256 verification, file size and quota limits, nested deletions and restoration.
+- **2 startup checks.** The first simulated login and password input and checked the password retry on mismatch, hash storage, database reopening and certificate reuse. The second started the real BAT file with a prepared temporary database on a separate port, checked HTTPS and sign-in, and stopped the test process.
+- **1 scenario in the installed Edge browser** without a visible window. It covered sign-in, folder creation, upload, download with byte-for-byte comparison, moving to the recycle bin, restoration under a new name and sign-out. Playwright forwarded requests through HTTPX with test certificate verification. This did not test trust in a regular Edge profile.
 
-Первоначальный запуск pytest в изолированной среде не получил доступа к системной папке временных файлов. После разрешения локального запуска проверки прошли. В первом прогоне было предупреждение о записи кэша pytest. Итоговый прогон выполнен без кэша. Проверка TLS оставалась включённой.
+The first isolated pytest run could not access the system temporary directory. The tests passed after permission for local execution was granted. The first run showed a pytest cache write warning. The final run disabled the cache. TLS verification remained enabled.
 
-## Границы этапа
+## Stage boundaries
 
-Windows-агент не разрабатывался. Его запросы проверялись тестовым HTTP-клиентом. Автоматическая сверка каждые 10 секунд, работа с недоступной локальной папкой и автономными конфликтами, комплексные испытания восстановления, проверка в разных сетях и развёртывание остаются для следующих согласованных этапов. Производительность под нагрузкой, рабочие резервные копии и удалённая печать не проверялись.
+No Windows agent was developed in Stage 1. A test HTTP client simulated its requests. Automatic comparison every 10 seconds, handling an unavailable local folder and offline conflicts, comprehensive recovery testing, testing across separate networks and deployment were deferred to subsequent approved stages. Load performance, production backups and remote printing were not tested.
 
-Согласованное ТЗ не редактировалось. Подключений к VPS, commit и push не выполнялось. Сервер не оставлен работающим. Следующий этап ожидает подтверждения автора.
+The agreed specification was not edited during this stage. No VPS connections, commits or pushes occurred during implementation. The server was not left running. The next stage awaited the author's confirmation.

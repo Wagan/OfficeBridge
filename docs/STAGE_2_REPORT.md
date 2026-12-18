@@ -1,35 +1,37 @@
-# OfficeBridge v0.1. Этап 2 — Windows-агент
+# OfficeBridge v0.1. Stage 2 — Windows agent
 
-Автор проекта: Ваган Саруханов
+Project author — Vagan Sarukhanov
 
-Первичная проверка — 17.12.2026. Ручные испытания и заключительные доработки — 18.12.2026.
+Initial verification — 17.12.2026. Manual trials and final adjustments — 18.12.2026.
 
-Статус: все шесть задач по итогам ручной приёмки выполнены и повторно проверены. Этап 2 ожидает подтверждения автора.
+**Status at the final review.** All six follow-up tasks from manual acceptance were completed and rechecked. At that point Stage 2 awaited the author's confirmation.
 
-## Статус задач после ручной приёмки
+**Subsequent decision.** The architect and author accepted Stage 2, the manual acceptance results, final adjustments and regression tests. The agreed English authorship standard was also accepted. The Stage 2 checkpoint on GitHub is `f125101778d2d4eff19e925d57cae573e20481b7`. The following report preserves the sequence of checks leading to that decision. Interface labels and messages are translated from the Russian build.
 
-| № | Задача | Подтверждённый результат |
+## Follow-up tasks after manual acceptance
+
+| No. | Task | Confirmed result |
 |---|---|---|
-| 1 | Исследовать кеширование | Проверенные ответы содержат `Cache-Control: no-store`. Устаревший кеш как причина не подтвердился. Воспроизведён обрыв первого запроса состояния. После исправления открытая вкладка повторяет чтение через 3 секунды и восстанавливается без принудительного обновления |
-| 2 | Исправить подсказку о токене | При наличии настроек без сохранённого секрета агент предлагает ввести токен. Ложное сообщение отсутствует |
-| 3 | Уточнить ошибку локальной папки | При исчезновении папки появляется сообщение «Локальная папка недоступна» с рекомендациями проверить путь, диск и права. Удаления не распространяются |
-| 4 | Убрать повторяющиеся ошибки | Два последовательных одинаковых сбоя дали одну запись в журнале. Агент автоматически выполнил следующую попытку |
-| 5 | Регистрировать восстановление | После успешной сверки в журнале появилась одна запись «Связь восстановлена. Синхронизация успешно возобновлена.» |
-| 6 | Проверить обе конфликтные версии | После повторной сверки сохранились ровно две версии. Байты и SHA-256 каждой локальной и скачанной копии совпали с соответствующим оригиналом и данными API |
+| 1 | Investigate caching | The checked responses contained `Cache-Control: no-store`. Stale cache was not confirmed as the cause. Interruption of the initial state request was reproduced. After the fix, the open tab retries the read after 3 seconds and recovers without a forced reload |
+| 2 | Correct the token prompt | If settings exist without a stored secret, the agent prompts for a token. The incorrect confirmation is gone |
+| 3 | Clarify the local folder error | When the folder disappears, the agent reports “Local folder unavailable” and suggests checking the path, disk connection and permissions. Deletions do not propagate |
+| 4 | Eliminate duplicate errors | Two identical consecutive failures produced one log entry. The agent automatically made another attempt |
+| 5 | Log recovery | A successful comparison produced one entry reading “Connection restored. Synchronization resumed successfully.” |
+| 6 | Check both conflicting versions | Exactly two versions remained after another comparison. The bytes and SHA-256 of each local and downloaded copy matched its own original and the API data |
 
-После обновления заголовков авторства полный набор из 62 тестов прошёл за 32,12 с. При повторном подтверждении статуса на изолированном стенде **все 9 целевых тестов прошли за 12,97 с**. Это отдельный автоматический прогон. Девять групп ручных проверок ранее выполнил автор. Дополнительные изменения исходного кода не потребовались.
+After the authorship headers were updated, the full suite of 62 tests passed in 32.12 seconds. During status reconfirmation on the isolated installation, **all 9 targeted tests passed in 12.97 seconds**. This was a separate automated run. The author had previously completed nine groups of manual checks. No further source code changes were needed.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider --tb=short tests/test_web.py::test_edge tests/test_agent.py::test_window_loop tests/test_agent.py::test_no_unsafe_deletion tests/test_agent.py::test_conflict_and_replay tests/test_agent.py::test_stream_retry
 ```
 
-**Результат.** Откройте `start_agent.bat` из корня проекта. Агент работает под обычной учётной записью Windows. При ручном запуске обмен начинается по кнопке «Запустить». Автозапуск на рабочем компьютере не включался. Сервер и API не изменялись. В веб-интерфейсе добавлено восстановление после сбоя запроса состояния.
+**Result.** Open `start_agent.bat` from the project root. The agent runs under a regular Windows account. When opened manually, it starts exchanging files after the user clicks Start. Automatic startup was not enabled on the working PC. The server and API were unchanged. The web interface gained recovery after a failed state request.
 
-## Установка и запуск
+## Installation and startup
 
-Проверено на Windows с Python 3.12.10 и Tk 8.6.15. В подготовленной `.venv` уже был HTTPX 0.29.0. Он используется для исходящих запросов HTTPS и потоковой передачи. Дополнительное ПО на этом компьютере не устанавливалось. Tkinter, DPAPI, SQLite на сервере и средства работы с реестром не требуют отдельных пакетов для агента.
+Tested on Windows with Python 3.12.10 and Tk 8.6.15. The prepared `.venv` already contained HTTPX 0.29.0, used for outbound HTTPS and streaming transfers. No additional software was installed on the computer. Tkinter, DPAPI, SQLite on the server and Windows registry access require no separate packages for the agent.
 
-Для новой копии проекта выполните в PowerShell из корня проекта следующие команды. При существующей `.venv` первую пропустите.
+For a new project copy, run the following PowerShell commands from the project root. Skip the first command if `.venv` already exists.
 
 ```powershell
 python -m venv .venv
@@ -37,94 +39,94 @@ python -m venv .venv
 .\start_agent.bat
 ```
 
-Для запуска сервера в том же окружении потребуются и зависимости из `requirements.txt`. BAT проверяет наличие окружения, Tkinter и HTTPX. Окно запускается через pythonw. Второй экземпляр с тем же профилем блокируется.
+Running the server in the same environment also requires the dependencies in `requirements.txt`. The BAT file checks for the environment, Tkinter and HTTPX. It launches the window through pythonw. A second instance using the same profile is blocked.
 
-### Настройки
+### Settings
 
-| Поле | Что указать |
+| Field | What to enter |
 |---|---|
-| Сервер HTTPS | Адрес без логина, пароля и дополнительных путей. По умолчанию `https://localhost:8443`. На этапе 2 локальный сервер слушает только адрес обратной связи |
-| Токен агента | Администратор выдаёт токен в веб-интерфейсе через «Настройки». Выдача заменяет прежний токен. После успешного сохранения оставляйте поле пустым для повторного использования. При смене адреса или пути сертификата введите токен заново |
-| Локальная папка | Существующая выделенная папка на локальном диске вне проекта и профиля агента. Не выбирайте весь профиль пользователя, системный каталог, папку данных сервера, сетевой диск или дерево другой системы синхронизации |
-| Сертификат | Если серверу уже доверяет система, поле можно оставить пустым. Для самоподписанного сервера выберите его публичный PEM-сертификат `localhost.crt`, предварительно сверив SHA-256 файла с выводом сервера. Не передавайте `localhost.key` |
-| Интервал | От 1 до 86400 секунд. По умолчанию 10 секунд между завершением попытки и следующей сверкой |
-| Запускать при входе | По отдельному выбору пользователя. При сохранении изменённого флажка управляет только значением OfficeBridgeAgent в разделе Run текущего пользователя Windows. Для отключения снимите флажок и сохраните настройки |
+| HTTPS server | An address without a login, password or extra path. The default is `https://localhost:8443`. In Stage 2 the local server listens only on the loopback address |
+| Agent token | An administrator issues the token under Settings in the web interface. Issuing a token replaces the previous one. After successfully saving it, leave the field blank to reuse it. Reenter it if the address or certificate path changes |
+| Local folder | An existing dedicated local disk folder outside the project and agent profile. Do not select an entire user profile, system directory, server data directory, network drive or another synchronization system's tree |
+| Certificate | Leave blank if the system already trusts the server. For a self-signed server, select its public PEM certificate `localhost.crt` after comparing its SHA-256 with the server output. Never supply `localhost.key` |
+| Interval | From 1 to 86400 seconds. The default pause between completion of an attempt and the next comparison is 10 seconds |
+| Start at sign-in | Explicit user choice. Saving a changed checkbox manages only the OfficeBridgeAgent value under the current Windows user's Run key. To disable startup, clear the checkbox and save |
 
-«Сохранить» проверяет локальные параметры и сохраняет их. Подлинность сервера и действие токена подтверждаются при подключении. «Запустить» сохраняет параметры и сразу начинает сверку. При первом выборе папки и смене адреса или каталога запрашивается подтверждение. «Пауза» завершает текущую операцию безопасно и возвращает доступ к настройкам. При ожидании сети возможна задержка до тайм-аута. Закрытие окна завершает агент. Настройка автозапуска остаётся в силе до отключения.
+Save checks local parameters and stores them. The agent verifies the server's identity and the token's validity when connecting. Start saves the settings and begins comparing immediately. The agent requests confirmation on first folder selection and when the address or folder changes. Pause safely finishes the current operation and makes the settings editable again. A network wait may delay this until the timeout. Closing the window stops the agent. The sign-in startup setting remains effective until disabled.
 
-В окне видны состояние соединения, время последней успешной сверки текущего сеанса и журнал до 500 строк. При ошибке обмен повторяется автоматически. Веб-интерфейс показывает время последнего сообщения агента после обновления страницы. Сообщение о связи само по себе не подтверждает завершение обмена.
+The window displays connection status, the last successful comparison time in the current session and up to 500 log lines. The agent retries automatically after errors. Refresh the web interface to see the last agent message time. A connection report alone does not confirm that synchronization finished.
 
-## Как сохраняются данные
+## Data preservation
 
-- Настройки и состояние находятся в `%LOCALAPPDATA%\OfficeBridge`. В `settings.json` токен хранится в виде зашифрованного блока Windows DPAPI с привязкой к текущему пользователю и адресу сервера. Открытый токен не передаётся параметрами командной строки и не пишется в журнал. После переезда на другой ПК может потребоваться новая выдача.
-- Агент проверяет сертификат и имя сервера. HTTP, учётные данные в адресе и автоматический переход по перенаправлениям для передачи секрета не используются. По умолчанию доверие системное. Явно выбранный файл служит источником доверия для подключения агента.
-- В `state.json` записываются адрес, идентификатор корня, метка папки, последняя подтверждённая ревизия, относительные имена, типы, идентификаторы и SHA-256. Состояние заменяется атомарно после проверки совпадения деревьев. Контрольная сумма состояния выявляет случайную порчу.
-- Внутри выбранной папки зарезервирована `.officebridge`. Её содержимое не отправляется на сервер. Здесь находятся метка, временные файлы, локальная корзина и `base` с одной подтверждённой копией каждого уникального содержимого. Эта копия нужна, если файл уже удалён на ПК, а через браузер его успели заменить. Прежних байтов в серверном API после замены нет. При таком конфликте прежняя версия попадает в локальную корзину, актуальная возвращается на ПК.
-- Учитывайте место под рабочие файлы, дополнительный объём вплоть до размера дерева для подтверждённых копий, временные файлы и корзину. Предыдущие невостребованные копии базы убираются после новой успешной сверки. Локальная корзина автоматически не очищается. Полная история версий не ведётся.
+- Settings and state reside in `%LOCALAPPDATA%\OfficeBridge`. In `settings.json`, Windows DPAPI encrypts the token and binds it to the current user and server address. The plaintext token is never passed on the command line or logged. A move to another PC may require a new token.
+- The agent checks the server certificate and host name. It does not use HTTP, credentials embedded in addresses or automatic redirects to transmit a secret. By default, it uses system trust. An explicitly selected file supplies trust for the agent connection.
+- `state.json` records the address, root identity, folder marker, last confirmed revision, relative names, types, identifiers and SHA-256 values. The agent atomically replaces the state after verifying that the trees match. A checksum detects accidental state corruption.
+- The selected folder reserves `.officebridge`. Its contents are excluded from server uploads. It contains a marker, temporary files, a local recycle bin and `base` with one confirmed copy of each unique file content. This copy is needed if a file has already been deleted on the PC and replaced through the browser. The server API no longer has the previous bytes after replacement. In that conflict, the previous version goes into the local recycle bin and the current version returns to the PC.
+- Allow space for working files, up to another full tree for confirmed copies, temporary files and the recycle bin. After a successful comparison the agent removes obsolete base copies that are no longer needed. The local recycle bin is not emptied automatically. The agent does not keep complete version history.
 
-### Правила обмена
+### Exchange rules
 
-| Ситуация | Поведение |
+| Situation | Behavior |
 |---|---|
-| Первая привязка, отсутствие или повреждение состояния, смена корня либо утрата метки | Объединение без распространения удалений. Одноимённые разные файлы сохраняются раздельно |
-| Одна сторона изменилась | Обновляется другая сторона. Содержимое сравнивается по SHA-256, а не времени изменения |
-| Обе стороны изменили файл по-разному | Серверная версия остаётся под исходным именем. Локальная передаётся под именем с пометкой «конфликт» и частью хеша. При превышении квоты исходник не заменяется |
-| Файл против папки | Локальный объект получает отдельное конфликтное имя. Оба объекта синхронизируются |
-| Одна сторона удалила объект без встречных изменений | При локальном удалении объект переносится в серверную корзину. При удалении через браузер копия с ПК перемещается в `.officebridge\Корзина` |
-| Удаление против изменения | Сохраняется правка. Удалённая версия остаётся в серверной либо локальной корзине в зависимости от направления |
-| Недоступен корень, есть ошибка обхода или состояние исчезло перед удалением | Распространение удалений останавливается. Устранив причину, дождитесь следующей сверки. При замене самого корня приостановите агент и проверьте папку перед повторным запуском |
-| Обрыв связи | Состояние не подтверждается преждевременно. Следующая попытка повторно сравнивает стороны и при необходимости передаёт незавершённый файл целиком |
+| First pairing, missing or corrupted state, a different root or a lost marker | Merge without propagating deletions. Keep different files with the same name separately |
+| One side changed | Update the other side. Compare content by SHA-256 rather than modification time |
+| Both sides edited a file differently | Keep the server version under the original name. Upload the local version under a name containing a conflict marker and part of the hash. If quota is exceeded, leave the original intact |
+| A file conflicts with a directory | Give the local item a separate conflict name. Synchronize both items |
+| One side deleted an item with no competing change | A local deletion moves the item to the server recycle bin. A browser deletion moves the PC copy to the local recycle bin, whose literal Stage 2 path is `.officebridge\Корзина` |
+| Deletion conflicts with an edit | Preserve the edit. The deleted version remains in the server or local recycle bin according to the direction of the operation |
+| Root unavailable, traversal error or state lost before deletion | Stop propagating deletions. After fixing the cause, wait for the next comparison. If the root itself was replaced, pause the agent and check the folder before restarting |
+| Disconnection | Do not confirm state prematurely. The next attempt compares both sides again and retransmits an unfinished file in full when necessary |
 
-Перед отправкой сверяются полномочия существующим API и ревизия каталога. Загрузка и скачивание выполняются по частям до 256 КиБ. При скачивании временный файл проверяется по SHA-256 и только после повторной проверки версии занимает место назначения. Перед удалениями повторно проверяются состояние, доступность корня и дерево. При обнаружении ссылок, junction, нескольких жёстких ссылок, несовместимых имён или коллизий регистра операция останавливается.
+Before upload, the existing API checks authorization and the catalog revision. Uploads and downloads use chunks of up to 256 KiB. During download, SHA-256 is checked on the temporary file. The file takes its destination only after a second version check. Before deleting, the agent checks state, root availability and the tree again. Links, junctions, multiple hard links, incompatible names and case collisions stop the operation.
 
-Переименование в пределах одного родителя распознаётся по идентификатору, когда это однозначно. Перенос между каталогами может потребовать повторной передачи и места в квоте под прежний объект в корзине. Приложение рассчитано на одну папку небольшого офиса. Оно последовательно обходит дерево, проверяет содержимое и получает актуальное состояние сервера после изменений. На больших деревьях фактический период может быть дольше заданной паузы.
+The agent recognizes a rename within the same parent by identifier when the match is unambiguous. Moving between directories may require another transfer and space against the quota for the previous item in the recycle bin. The application is intended for one small-office folder. It traverses the tree sequentially, checks contents and retrieves the current server state after changes. On large trees the effective cycle may take longer than the configured pause.
 
 <a id="manual"></a>
-## Ручная приёмка без рабочей базы
+## Manual acceptance without the live database
 
-Запускайте из корня проекта только `start_test_server.bat` и `start_test_agent.bat`. В подготовленной среде PowerShell для запуска не требуется. Для новой установки сначала подготовьте `.venv` и установите зависимости сервера и агента по [README](../README.md).
+Use only `start_test_server.bat` and `start_test_agent.bat` from the project root. In a prepared environment no PowerShell session is needed to launch them. For a new installation, first prepare `.venv` and install server and agent dependencies as described in the [README](../README.md).
 
-Оба BAT используют постоянную папку `%LOCALAPPDATA%\OfficeBridge-Test` вне репозитория. Чтобы открыть её, вставьте этот путь в адресную строку Проводника. Данные не очищаются при перезапуске.
+Both launchers use the persistent `%LOCALAPPDATA%\OfficeBridge-Test` folder outside the repository. Paste the path into the File Explorer address bar to open it. Restarting does not clear data.
 
-| Подпапка | Содержимое |
+| Subfolder | Contents |
 |---|---|
-| `server` | Отдельная база, файловое хранилище, тестовый сертификат и ключ |
-| `profile\OfficeBridge` | Тестовые настройки, токен под защитой DPAPI и состояние сверки |
-| `share` | Выделенная папка обмена для синтетических файлов |
+| `server` | Separate database, file storage, test certificate and key |
+| `profile\OfficeBridge` | Test settings, DPAPI-protected token and comparison state |
+| `share` | Dedicated exchange folder for synthetic files |
 
-Переменные окружения меняются только для запускаемых процессов. Реестр автозапуска общий для учётной записи Windows. **Не меняйте флажок автозапуска во время теста.** Используйте отдельное приватное окно браузера, поскольку cookie одного хоста могут передаваться на разных портах. Не выдавайте тестовый токен на рабочем сервере.
+Environment changes apply only to the launched processes. The Windows account shares one startup registry setting. **Do not change the startup checkbox during testing.** Use a separate private browser window because cookies for one host may be sent to different ports. Never issue a test token on the live server.
 
-### Первый запуск
+### First launch
 
-1. Откройте `start_test_server.bat` и оставьте окно открытым. Проверьте адрес `https://localhost:18443` и каталог `OfficeBridge-Test\server`. Если порт занят, остановите проверку и выясните причину. При первом запуске задайте логин и пароль тестового администратора. Сервер создаст собственную пару сертификата и ключа в тестовой папке.
-2. Для браузера следуйте [инструкции доверия сертификату](STAGE_1_REPORT.md#https). Используйте только тестовый файл. Для сверки с хешем, показанным в окне тестового сервера, выполните в PowerShell:
+1. Open `start_test_server.bat` and keep the window open. Check the address `https://localhost:18443` and directory `OfficeBridge-Test\server`. If the port is occupied, stop testing and investigate. On first launch, set the test administrator login and password. The server will generate its own certificate and key pair in the test folder.
+2. Follow the [browser certificate trust instructions](STAGE_1_REPORT.md#https). Use only the test file. To compare it with the hash in the test server window, run this command in PowerShell.
 
    ```powershell
    Get-FileHash -Algorithm SHA256 "$env:LOCALAPPDATA\OfficeBridge-Test\server\localhost.crt"
    ```
 
-   BAT-файлы не устанавливают сертификаты. Не отключайте проверку TLS и не заменяйте существующие сертификаты. Если браузер не доверяет тестовому сертификату, настройте доверие вручную только при наличии соответствующего разрешения.
-3. Откройте [тестовый веб-интерфейс](https://localhost:18443) в приватном окне. Войдите тестовым администратором и выдайте токен в «Настройках».
-4. Откройте `start_test_agent.bat`. Проверьте адрес с портом 18443, папку `share` и тестовый сертификат `server\localhost.crt`. При первом запуске BAT заранее заполняет только эти поля и интервал 10 секунд. Агент предложит ввести токен. **В первый раз вставьте тестовый токен вручную.** Нажмите «Запустить». Не меняйте адрес, сертификат и папку на рабочие значения.
+   The BAT files do not install certificates. Do not disable TLS checks or replace existing certificates. If the browser does not trust the test certificate, configure trust manually only with the appropriate permission.
+3. Open the [test web interface](https://localhost:18443) in a private window. Sign in as the test administrator and issue a token in Settings.
+4. Open `start_test_agent.bat`. Verify the address with port 18443, the `share` folder and the test certificate `server\localhost.crt`. On first launch the BAT file prepopulates only these fields and a 10-second interval. The agent prompts for a token. **Paste the test token manually the first time.** Click Start. Do not substitute live values for the address, certificate or folder.
 
-### Проверка обмена
+### Exchange checks
 
-5. Создайте в `share` подпапку, пустую папку и небольшой текстовый файл. После сверки нажмите «Обновить» в браузере. Скачайте файл в отдельную папку, сравните SHA-256. Через браузер загрузите другой файл и проверьте его появление на ПК.
-6. Проверьте переименование в обоих направлениях. Удалите один файл на ПК, убедитесь в его появлении в веб-корзине. Восстановите через браузер. Удалите другой файл через браузер и проверьте локальную корзину.
-7. Нажмите «Пауза». По-разному измените один ранее синхронизированный файл на ПК и в браузере. Нажмите «Запустить». Убедитесь, что после двух циклов видны ровно две версии с различными именами.
-8. Остановите тестовый сервер по Ctrl+C. Измените файл на ПК. Снова откройте `start_test_server.bat`. Проверьте автоматическое восстановление обмена без дублей. Закройте агент и снова откройте `start_test_agent.bat`. После успешного сохранения токена поле можно оставить пустым. Нажмите «Запустить» и проверьте сохранность настроек.
-9. Временно переименуйте папку `share` целиком при работающем агенте. В браузере не должно исчезнуть её содержимое. Верните папке прежнее имя. Проверьте, что при отзыве тестового токена агент сообщает об отказе. Для продолжения потребуется новый тестовый токен.
-10. Закройте тестовый агент, остановите сервер по Ctrl+C и закройте приватное окно браузера. Если доверие к тестовому сертификату добавлялось вручную, после завершения приёмки удалите только соответствующую запись после сверки отпечатка.
+5. Create a subfolder, an empty folder and a small text file in `share`. After the comparison, click Refresh in the browser. Download the file to a separate folder and compare SHA-256. Upload another file in the browser and confirm that it appears on the PC.
+6. Test renaming in both directions. Delete one file on the PC and confirm that it appears in the web recycle bin. Restore it through the browser. Delete another file through the browser and check the local recycle bin.
+7. Click Pause. Make different edits to the same previously synchronized file on the PC and in the browser. Click Start. After two cycles, verify that exactly two versions with different names are present.
+8. Stop the test server with Ctrl+C. Modify a file on the PC. Open `start_test_server.bat` again. Verify automatic recovery without duplicates. Close the agent and reopen `start_test_agent.bat`. After successfully saving the token, leave the field empty. Click Start and check that settings were retained.
+9. Temporarily rename the entire `share` folder while the agent is running. Nothing should disappear from the browser. Restore the original folder name. Revoke the test token and verify that the agent reports access denial. Issue a new test token to continue.
+10. Close the test agent, stop the server with Ctrl+C and close the private browser window. If you manually added trust for the test certificate, remove only its entry after checking the thumbprint when acceptance testing is over.
 
-### Повторный запуск
+### Subsequent launches
 
-Сначала откройте `start_test_server.bat`, затем `start_test_agent.bat`. Сохранённые файлы и профиль используются повторно. При отсутствии тестового сертификата агент попросит сначала запустить тестовый сервер. Если сохранённые адрес, папка или сертификат отличаются от тестовых, BAT остановится без перезаписи профиля.
+Open `start_test_server.bat` first, followed by `start_test_agent.bat`. The saved files and profile are reused. If the test certificate is missing, the agent launcher asks you to start the test server first. If the stored address, folder or certificate differs from the test values, the BAT file stops without overwriting the profile.
 
-Оба запуска проверены дважды с временным значением LOCALAPPDATA, синтетической базой и тестовой учётной записью. Подтверждены вход по HTTPS на порту 18443, открытие и закрытие окна агента, сохранение сертификата, изменённого интервала и тестового файла после повторного запуска. Доверенные сертификаты Windows при проверке не изменялись.
+Both launchers were tested twice with a temporary LOCALAPPDATA value, a synthetic database and a test account. HTTPS sign-in on port 18443, opening and closing the agent window and preservation of the certificate, modified interval and test file across a restart were confirmed. The Windows trust store was left unchanged.
 
-## Автоматические проверки
+## Automated checks
 
-Использованы временные папки и базы pytest, отдельные порты обратной связи, синтетические документы и тестовые сертификаты. Рабочие БД и файловое хранилище не использовались.
+The tests used temporary pytest folders and databases, separate loopback ports, synthetic documents and test certificates. The live database and file storage were not used.
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider --tb=short -x tests/test_agent.py
@@ -132,51 +134,52 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip check
 ```
 
-| Проверка | Результат |
+| Check | Result |
 |---|---|
-| Агент отдельно | 29 пройдено за 12,74 с |
-| Полный набор | 62 пройдено за 33,48 с, в том числе все 33 проверки этапов 1 и 1.1 |
-| Проверка зависимостей | Нарушений не выявлено |
+| Agent alone | 29 passed in 12.74 seconds |
+| Full suite | 62 passed in 33.48 seconds, including all 33 checks from Stages 1 and 1.1 |
+| Dependency check | No problems found |
 
-Проверены обмен вложенными и пустыми папками, пустыми файлами и кириллицей, замены, переименования, корзины, конфликт, нехватка квоты, потеря ответа после сохранения конфликтной копии, перезапуск, отзыв токена, недоверенный сертификат, DPAPI, блокировка второго экземпляра, небезопасные имена и жёсткие ссылки. Проверены пропажа и замена папки, повреждение состояния, потеря метки, отказ обхода и исчезновение состояния перед удалением.
+Coverage included nested and empty directories, zero-length files, Cyrillic names, replacements, renames, recycle bins, conflicts, insufficient quota, a lost response after saving a conflict copy, restart, token revocation, an untrusted certificate, DPAPI, single-instance locking, unsafe names and hard links. Tests also covered folder disappearance and replacement, state corruption, a lost marker, traversal failure and loss of state before deletion.
 
-В отдельном тесте поток HTTPS-загрузки файла 3 МиБ прерывался после первого блока. Незавершённый объект не публиковался, повторная передача и обратное скачивание дали исходный хеш. При подмене байтов скачивания локальная версия и состояние сохранились.
+A separate test interrupted a 3 MiB HTTPS upload after the first block. The incomplete object was never published. Retransmission and downloading the file again produced the original hash. When downloaded bytes were altered, the local version and state survived.
 
-В скрытом окне Tkinter с временным профилем проверены сохранение настроек, пауза, возобновление и автоматический повтор после имитации сетевого сбоя. Отдельно проверены запуск окна через BAT и закрытие с временным LOCALAPPDATA. Первая попытка найти окно на отдельном рабочем столе его не обнаружила. Затем окно было найдено по идентификатору тестового процесса и закрыто. Запись и удаление автозапуска проверены с имитацией реестра. Реальный автозапуск и повторный вход в учётную запись Windows не проверялись.
+A hidden Tkinter window with a temporary profile was used to verify saving settings, pause, resume and automatic retry after a simulated network failure. Opening and closing the window through the BAT launcher with temporary LOCALAPPDATA was also checked separately. The first attempt to find the window on a separate desktop did not locate it. The window was then located by the test process ID and closed. Adding and removing startup registration were checked using a mock registry. Actual autostart and signing back in to Windows were not tested.
 
-## Ручная приёмка и заключительные доработки 18.12.2026
+## Manual acceptance and final adjustments on 18.12.2026
 
-По сообщению автора, выполнены все девять групп функциональных проверок. Критических дефектов не обнаружено. Ниже отдельно приведены результаты последующей проверки на изолированном стенде.
+The author reported completing all nine functional test groups with no critical defects. The following results come from subsequent checks on an isolated installation.
 
-### Восстановление веб-интерфейса
+### Web interface recovery
 
-На временном HTTPS-сервере проверены ответы для главной страницы, двух сценариев JavaScript, таблицы стилей и API состояния до и после перезапуска. В проверенных ответах присутствовал `Cache-Control: no-store`. При обычной перезагрузке с действующей сессией рабочая область открывалась. Обязательность Ctrl+Shift+R из-за устаревшего кеша не подтвердилась.
+On a temporary HTTPS server, responses for the home page, two JavaScript files, the stylesheet and the state API were checked before and after restart. The responses contained `Cache-Control: no-store`. With an active session, a normal reload opened the workspace. The investigation did not confirm that stale cache made Ctrl+Shift+R necessary.
 
-В Edge воспроизведён сбой при остановке сервера между загрузкой страницы и первым ответом `/api/state`. После разрыва запроса вкладка показывала сообщение об ошибке, форма входа и список оставались скрыты даже после запуска сервера. Это объясняет один из сценариев зависания вкладки. Установить, был ли именно он причиной наблюдения автора, по имеющимся данным нельзя.
+In Edge, the server was stopped after the page loaded but before the first `/api/state` response. When the request broke, the tab displayed an error. The sign-in form and file list remained hidden even after the server restarted. This explains one way the tab could become unresponsive. Available evidence could not establish whether it caused the author's original observation.
 
-Теперь при сетевом сбое чтения состояния или HTTP 502, 503, 504 загруженная страница повторяет чтение через три секунды. Операции записи автоматически не повторяются. На стенде после перезапуска рабочая область открылась без перезагрузки вкладки. Если во время остановки сервер не отдал саму HTML-страницу или скрипты, после его запуска откройте страницу заново. Тест Edge использовал перехват запросов Playwright с проверкой TLS через HTTPX. Заголовки проверены также напрямую. Поведение кеша обычного пользовательского профиля браузера отдельно не измерялось.
+The loaded page now retries the read after three seconds when reading state fails over the network or returns HTTP 502, 503 or 504. It does not automatically retry writes. On the test installation, the workspace reopened without reloading the tab. If the server was down before delivering the HTML or scripts, open the page again after startup. The Edge test used Playwright request interception with TLS verification through HTTPX. Headers were also checked directly. Cache behavior in an ordinary user browser profile was not measured separately.
 
-### Подсказки и журнал агента
+### Agent prompts and log
 
-- Предзаполненный тестовый профиль без сохранённого секрета вызывает приглашение ввести токен. Сообщение о сохранённом токене означает его наличие в профиле. Действительность проверяет сервер при подключении.
-- Агент отдельно сообщает о недоступной локальной папке, недоверенном сертификате, невозможности загрузить файл сертификата, отказе подключения, тайм-ауте, занятом файле, недостатке места и ошибках доступа.
-- Одинаковые последовательные ошибки записываются один раз. Попытки продолжаются с выбранным интервалом. После успешной сверки агент сообщает о восстановлении связи или устранении локальной ошибки и возобновлении обмена. При новой серии сбоев ошибка снова попадает в журнал.
+- A prefilled test profile without a stored secret prompts for a token. The saved-token message means the profile contains a token. The server checks its validity when connecting.
+- The agent distinguishes an unavailable local folder, an untrusted certificate, failure to load a certificate file, connection refusal, timeout, a busy file, insufficient disk space and access errors.
+- Consecutive identical errors are logged once. Attempts continue at the selected interval. After a successful comparison, the agent reports restored connectivity or resolution of a local error and resumption of synchronization. A new series of failures is logged again.
 
-### Контроль данных и регрессия
+### Data verification and regression
 
-На тестовом сервере и в отдельной локальной папке одновременно изменён один ранее синхронизированный файл. После двух сверок осталось ровно две версии. Для каждой исходные байты сравнены с локальной копией и скачанным объектом. SHA-256 исходника, локального файла, ответа скачивания, поля каталога и заголовка X-SHA256 совпали по каждой версии. В тесте фонового цикла два одинаковых отказа подключения дали одну запись об ошибке. Успешная повторная сверка дала одну запись о восстановлении.
+The same previously synchronized file was changed concurrently on the test server and in a separate local folder. After two comparisons, exactly two versions remained. For each, the original bytes were compared with the local copy and the downloaded object. The SHA-256 values for the source, local file, downloaded response, catalog field and X-SHA256 header matched for each version. In the background loop test, two identical connection failures produced one error entry. The successful retry produced one recovery entry.
 
-Полный повторный запуск `.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider --tb=short -x` завершился успешно. Пройдено 62 теста за 33,97 с без пропусков. Расширены существующие сценарии агента и Edge. Проверки `node --check web/app.js` и `.venv\Scripts\python.exe -m pip check` прошли. Рабочие данные и сертификаты не использовались.
+The full rerun of `.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider --tb=short -x` completed successfully. All 62 tests passed in 33.97 seconds without skips. Existing agent and Edge scenarios were extended. Both `node --check web/app.js` and `.venv\Scripts\python.exe -m pip check` passed. Live data and certificates were not used.
 
-При заключительной доработке изменены `agent/desktop.py`, `agent/office_sync.py`, `web/app.js`, `tests/test_agent.py`, `tests/test_web.py` и этот отчёт. Архитектура, правила синхронизации, серверный API и оформление сохранены.
+The final adjustments changed `agent/desktop.py`, `agent/office_sync.py`, `web/app.js`, `tests/test_agent.py`, `tests/test_web.py` and this report. The architecture, synchronization rules, server API and visual design were preserved.
 
-## Состав изменений
+## Changes in this stage
 
-- `agent/desktop.py` — окно Tkinter, фоновый цикл, состояние и журнал.
-- `agent/office_sync.py` — HTTPS, проверка имён и путей, сканирование, обмен, корзина, разрешение конфликтов и состояние.
-- `agent/windows.py` — DPAPI, автозапуск и блокировка экземпляра.
-- `start_agent.bat`, `requirements-agent.txt` — локальный запуск и зависимость.
-- `tests/test_agent.py` — автоматические проверки агента.
-- `README.md`, `.gitignore`, `docs/STAGE_2_REPORT.md` — порядок запуска, исключение служебной папки и отчёт.
+- `agent/desktop.py` — Tkinter window, background loop, status and log.
+- `agent/office_sync.py` — HTTPS, name and path validation, scanning, transfers, recycle bin, conflict handling and state.
+- `agent/windows.py` — DPAPI, startup registration and single-instance locking.
+- `start_agent.bat`, `requirements-agent.txt` — local startup and dependency.
+- `start_test_server.bat`, `start_test_agent.bat` — persistent isolated launchers for manual acceptance.
+- `tests/test_agent.py` — automated agent checks.
+- `README.md`, `.gitignore`, `docs/STAGE_2_REPORT.md` — startup procedure, service directory exclusion and report.
 
-Этап 3, испытания в разных сетях, развёртывание и печать не выполнялись. Commit и push не выполнялись. Дальнейшие работы ожидают приёмки автора.
+At the close of this work, Stage 3, cross-network testing, deployment and printing had not been undertaken. No commit or push was made during the implementation step. Further work awaited acceptance by the author. The subsequently authorized Stage 2 commit and push are recorded in the status update above.
