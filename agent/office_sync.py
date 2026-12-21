@@ -3,6 +3,7 @@
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
 """One folder and one agent. Only relative names travel over the network."""
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 import hashlib
 import json
@@ -88,7 +89,16 @@ def identity(path):
     return [s.st_dev, s.st_ino, getattr(s, "st_birthtime_ns", 0)]
 
 
-def atomic(path, value):
+def atomic(path, value, agent=None):
+    if agent:
+        content = json.dumps(value, ensure_ascii=False).encode()
+        with agent.stage(hashlib.sha256(content).hexdigest(), state=True) as tmp:
+            with tmp.open("wb") as stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+            tmp.replace(path)
+        return
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as f:
         tmp = Path(f.name)
         try:
@@ -226,6 +236,85 @@ class Agent:
         info(folder)
         return folder
 
+    def scope(self):
+        require(self.prepare() == self.marker, "sync.marker")
+        return signature([self.marker, self.url, self.root_id, str(self.root), str(self.state)])
+
+    @contextmanager
+    def stage(self, digest, state=False):
+        # Only the private profile may authorize recovery in the share.
+        profile = self.state.parent
+        identity(profile)
+        records = profile / "staging"
+        records.mkdir(mode=0o700, exist_ok=True)
+        identity(records)
+        parent = profile if state else self.meta
+        kind = "state" if state else "file"
+        name = f"ob-{kind}-{secrets.token_hex(16)}.part"
+        tmp = parent / name
+        scope = self.scope()
+        tmp.touch(mode=0o600, exist_ok=False)
+        tag = self.stage_id(tmp, scope)
+        ticket = records / f"{scope[:24]}.{name}.{digest}.{tag}"
+        ticket.touch(mode=0o600, exist_ok=False)
+        try:
+            yield tmp
+        finally:
+            if os.path.lexists(tmp):
+                require(self.stage_id(tmp, self.scope()) == tag, "sync.private")
+                tmp.unlink()
+            ticket.unlink()
+
+    @staticmethod
+    def stage_id(path, scope):
+        s = info(path)
+        require(stat.S_ISREG(s.st_mode), "sync.private")
+        return signature([scope, s.st_dev, s.st_ino, getattr(s, "st_birthtime_ns", 0)])[:32]
+
+    def recover(self, active):
+        from agent import windows
+        profile = self.state.parent
+        records = profile / "staging"
+        if not windows.locked(profile) or not os.path.lexists(records):
+            return
+        identity(records)
+        scope = self.scope()
+        for ticket in records.iterdir():
+            match = re.fullmatch(scope[:24] + r"[.](ob-(state|file)-[a-f0-9]{32}[.]part)"
+                                 r"[.]([a-f0-9]{64})[.]([a-f0-9]{32})", ticket.name)
+            if not match or info(ticket).st_size or not ticket.is_file():
+                continue
+            name, kind, digest, tag = match.groups()
+            tmp = (profile if kind == "state" else self.meta) / name
+            require(scope == self.scope(), "sync.marker")
+            if not os.path.lexists(tmp):
+                ticket.unlink()
+                continue
+            if self.stage_id(tmp, scope) != tag:
+                continue
+            actual = fingerprint(tmp)
+            duplicate = kind == "state" and actual == digest
+            if kind == "file" and digest in active:
+                # Only discard a complete copy or a proven prefix of a
+                # verified, confirmed base. Preserve divergent bytes.
+                base = self.private_dir("base") / digest
+                require(fingerprint(base) == digest, "sync.confirm")
+                with tmp.open("rb") as part, base.open("rb") as source:
+                    duplicate = all(block == source.read(len(block))
+                                    for block in iter(lambda: part.read(BLOCK), b""))
+            require(self.stage_id(tmp, self.scope()) == tag and fingerprint(tmp) == actual,
+                    "sync.changing")
+            if duplicate:
+                tmp.unlink()
+            else:
+                recovered = tmp.parent / "recovered"
+                recovered.mkdir(mode=0o700, exist_ok=True)
+                identity(recovered)
+                dest = recovered / name
+                require(not os.path.lexists(dest), "sync.occupied")
+                tmp.rename(dest)
+            ticket.unlink()
+
     def keep_base(self, tree):
         # Keep one confirmed copy in case a web replacement coincides with local deletion.
         cache = self.private_dir("base")
@@ -233,18 +322,15 @@ class Agent:
             if digest == DIR:
                 continue
             dest = cache / digest
-            if os.path.lexists(dest) and fingerprint(dest) == digest:
+            if os.path.lexists(dest):
+                require(fingerprint(dest) == digest, "sync.confirm")
                 continue
             path = self.target(key)
             info(path)
-            with tempfile.NamedTemporaryFile(dir=cache, delete=False) as out:
-                tmp = Path(out.name)
-            try:
+            with self.stage(digest) as tmp:
                 shutil.copyfile(path, tmp)
                 require(fingerprint(tmp) == digest, "sync.confirm")
                 tmp.replace(dest)
-            finally:
-                tmp.unlink(missing_ok=True)
         return cache
 
     def recycle_base(self, key, digest):
@@ -255,14 +341,10 @@ class Agent:
         info(dst)
         saved = dst / valid(key.split("/")[-1])
         if not os.path.lexists(saved):
-            with tempfile.NamedTemporaryFile(dir=dst, delete=False) as out:
-                tmp = Path(out.name)
-            try:
+            with self.stage(digest) as tmp:
                 shutil.copyfile(prev, tmp)
                 require(fingerprint(tmp) == digest, "sync.trash_write")
                 tmp.rename(saved)
-            finally:
-                tmp.unlink(missing_ok=True)
         require(fingerprint(saved) == digest, "sync.deleted_copy")
         self.log(Message("sync.saved", {"name": key}))
 
@@ -328,9 +410,7 @@ class Agent:
 
     def download(self, key, digest, prior=None):
         self.prepare()
-        with tempfile.NamedTemporaryFile(dir=self.meta, delete=False) as out:
-            tmp = Path(out.name)
-        try:
+        with self.stage(digest) as tmp:
             h = hashlib.sha256()
             with self.client.stream("GET", f"/api/file/{self.ids[key]}", params={"sha": digest}) as r:
                 r.raise_for_status()
@@ -346,19 +426,22 @@ class Agent:
             self.refresh(self.rev)
             path = self.target(key)
             saved = self.archive(key, prior) if prior else None
+            container = identity(saved.parent) if saved else None
             try:
                 # Windows rename fails when the destination exists.
                 require(not os.path.lexists(path), "sync.occupied")
                 tmp.rename(path)
             except BaseException:
-                if saved and not os.path.lexists(path):
+                if saved and not os.path.lexists(path) and identity(saved.parent) == container:
                     saved.rename(path)
+                    with suppress(OSError):
+                        saved.parent.rmdir()
                 raise
-            if saved and fingerprint(saved) == prior:
+            if saved and identity(saved.parent) == container and fingerprint(saved) == prior:
                 saved.unlink()
+                with suppress(OSError):
+                    saved.parent.rmdir()
             self.log(Message("sync.downloaded", {"name": key}))
-        finally:
-            tmp.unlink(missing_ok=True)
 
     def conflict_name(self, key, digest):
         p = PurePosixPath(key)
@@ -386,6 +469,7 @@ class Agent:
         nodes = {}
         local = scan(self.root, nodes)
         base, ids, old_nodes, original_state = self.read_base()
+        previous = set(base.values())
 
         def subtree(tree, key):
             return {k: v for k, v in tree.items() if k == key or k.startswith(key + "/")}
@@ -500,11 +584,12 @@ class Agent:
         data = {"origin": self.url, "folder": str(self.root), "root": self.root_id,
                 "revision": self.rev, "tree": final, "ids": self.ids, "nodes": nodes,
                 "marker": self.marker}
-        atomic(self.state, {"data": data, "checksum": signature(data)})
+        atomic(self.state, {"data": data, "checksum": signature(data)}, self)
         active = set(final.values())
+        self.recover(active)
         for item in cache.iterdir():
-            if re.fullmatch("[0-9a-f]{64}", item.name) and item.name not in active:
-                info(item)
+            if (item.name in previous and item.name not in active
+                    and re.fullmatch("[0-9a-f]{64}", item.name) and fingerprint(item) == item.name):
                 item.unlink()
 
     def cycle(self):

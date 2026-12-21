@@ -5,6 +5,7 @@
 import asyncio
 import hmac
 import json
+import os
 import secrets
 import sqlite3
 import time
@@ -115,6 +116,8 @@ def application(path, quota=512*MIB, max_file=32*MIB):
     attempts = []
     uploading = False
     root = path.parent / "objects"
+    with transaction(path) as db:
+        reserved = objects.reserved(root, db)
 
     @app.middleware("http")
     async def security(request: Request, call_next):
@@ -184,7 +187,7 @@ def application(path, quota=512*MIB, max_file=32*MIB):
             user = identity(db, request, agent=True)
             config = db.execute("SELECT * FROM settings").fetchone()
             result = dict(login=user["login"], admin=bool(user["admin"]), revision=config["revision"],
-                          seen=config["seen"], registered=bool(config["token"]), used=store.used(db),
+                          seen=config["seen"], registered=bool(config["token"]), used=store.used(db) + reserved,
                           quota=quota, max_file=min(max_file, quota))
             result["entries"] = [dict(r) for r in db.execute("""SELECT id,parent,name,folder,
                 sha,modified,trash,size FROM entries
@@ -223,7 +226,7 @@ def application(path, quota=512*MIB, max_file=32*MIB):
         with transaction(path) as db:
             identity(db, request, agent=True)
             expected(db, request)
-            limit = min(max_file, quota - store.used(db))
+            limit = min(max_file, quota - store.used(db) - reserved)
         check(not uploading, "error.upload_busy", 429)
         name = store.valid_name(unquote(request.headers.get("x-name", "")))
         length = request.headers.get("content-length", "")
@@ -231,8 +234,12 @@ def application(path, quota=512*MIB, max_file=32*MIB):
               "error.space", 413)
         uploading = True
         old_key = None
+        marker = None
         try:
             with objects.Pending(root) as obj:
+                candidate = objects.directory(root.parent / "pending") / obj.temp.name
+                candidate.touch(mode=0o600, exist_ok=False)
+                marker = candidate
                 async with asyncio.timeout(90):
                     async for block in request.stream():
                         check(obj.size + len(block) <= int(length), "error.size", 413)
@@ -243,23 +250,31 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                 with transaction(path) as db:
                     user = identity(db, request, agent=True)
                     expected(db, request)
-                    check(store.used(db) + obj.size <= quota, "error.quota", 413)
+                    check(store.used(db) + reserved + obj.size <= quota, "error.quota", 413)
                     if replace:
                         old = entry(db, replace)
                         check(not old["folder"] and old["name"] == name and old["parent"] == (parent or None),
                               "error.target", 409)
                         old_key = old["object_key"]
+                        retired = objects.track(root, old_key, old["sha"])
                         db.execute("""UPDATE entries SET object_key=?,size=?,sha=?,modified=unixepoch()
                                       WHERE id=?""", (obj.key, obj.size, sha, replace))
                     else:
                         store.create(db, parent or None, name, obj.key, sha, obj.size)
                     advance(db)
                     log(db, user["login"], "audit.replace" if replace else "audit.upload", name)
+                    published = objects.track(root, obj.key, sha)
                     obj.publish()
+            objects.discard(published)
             if old_key:
-                objects.discard(objects.location(root, old_key))
+                previous = objects.location(root, old_key)
+                objects.discard(previous)
+                if not os.path.lexists(previous):
+                    objects.discard(retired)
             return {"sha": sha}
         finally:
+            if marker is not None and not os.path.lexists(obj.temp):
+                objects.discard(marker)
             uploading = False
 
     @app.post("/api/{op}")
@@ -311,8 +326,8 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                     # Keep independently deleted children recoverable.
                     db.execute("""UPDATE entries SET parent=NULL WHERE trash!=?
                                AND parent IN (SELECT id FROM entries WHERE trash=?)""", (key, key))
-                    removed = [objects.location(root, r[0]) for r in db.execute(
-                        "SELECT object_key FROM entries WHERE trash=? AND folder=0", (key,))]
+                    removed = [(objects.location(root, r[0]), objects.track(root, *r)) for r in db.execute(
+                        "SELECT object_key,sha FROM entries WHERE trash=? AND folder=0", (key,))]
                     db.execute("DELETE FROM entries WHERE trash=?", (key,))
                 else:
                     target = store.change(db, op, key, name)
@@ -322,8 +337,10 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                 log(db, actor, actions[op], target)
             else:
                 raise HTTPException(404, "error.operation")
-        for item in removed:
+        for item, receipt in removed:
             objects.discard(item)
+            if not os.path.lexists(item):
+                objects.discard(receipt)
         return {}
 
     return app

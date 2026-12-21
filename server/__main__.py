@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import HTTPException
 
 from officebridge_i18n import translate
-from . import store
+from . import objects, store
 from .app import application, MIB
 
 
@@ -51,7 +51,12 @@ def main():
     maximum = int(os.getenv("OFFICEBRIDGE_FILE_MB", "32")) * MIB
     if not (1 <= port <= 65535 and quota > 0 and 0 < maximum <= 128*MIB):
         raise SystemExit(translate("server.limits"))
-    if store.init(path):
+    with objects.exclusive(directory):
+        run(directory, path, port, quota, maximum)
+
+
+def run(directory, path, port, quota, maximum):
+    if store.initialize_locked(path, quota):
         print(translate("server.setup"))
         while True:
             login = input(translate("server.login")).strip()

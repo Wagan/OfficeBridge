@@ -4,7 +4,7 @@ Project author — Vagan Sarukhanov
 
 Basis — [Technical specification, revision 1.2](SPECIFICATION.md), with the architectural additions agreed on 18.12.2026.
 
-**Status.** The original v0.1 plan was submitted for approval and subsequently accepted. Stages 1, 1.1, 2 and 2.1 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. Stage 3 has not started and requires separate authorization.
+**Status.** The original v0.1 plan was submitted for approval and subsequently accepted. Stages 1, 1.1, 2, 2.1 and 3 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. Stage 3.1 has not started and requires separate authorization.
 
 **Goal.** Provide a small office with bidirectional file exchange between one shared Windows folder and several users' browsers. A single agent initiates HTTPS connections to the server. No inbound ports are needed on the office PC.
 
@@ -55,7 +55,11 @@ Provide a simple interface for connection settings, folder selection, synchroniz
 
 ## Stage 3. Comprehensive local testing
 
-Run `python -m pytest -q` on a local HTTPS test installation. Verify the server, browser and Windows agent together. Test the GUI and actual startup at Windows sign-in separately on Windows.
+**Accepted with agreed limitations.** All 147 automated tests passed. D1–D3 were resolved within the tested scope. The author and architect confirmed native Edge upload and download and Windows agent transfer of the same 134,217,728-byte file with identical SHA-256 across all three copies. Manual checks passed for both roles, two-way synchronization, conflicts, F5, Refresh, trash and restoration, the three interface languages in the reviewed workflows, and automatic reconnection and file transfer after server restart. The test environment was stopped and temporary certificate trust removed. See the [report](STAGE_3_REPORT.md) and [manual record](STAGE_3_MANUAL.md).
+
+The final Ctrl+C stop freed the port and no matching Python process was found. Normal BAT completion was unconfirmed. The cause remains unknown and the author deferred a fix. Russian-layout shortcuts remain non-blocking. Disk exhaustion was simulated. The two-hour load test preceded D1–D3 corrections. Repeat extended testing during pilot operation.
+
+**Original scope.** Run `python -m pytest -q` on a local HTTPS test installation. Verify the server, browser and Windows agent together. Test the GUI on Windows. The real sign-in check has moved to Stage 3.1.
 
 Test denial of unauthenticated access, revocation, invalid certificates, unsafe paths and links, storage exhaustion, concurrent edits, the recycle bin, folder disappearance, connection loss and retry after losing a response. Restore the database, files and configuration from a test backup. Repeat critical user scenarios across the supported languages.
 
@@ -67,6 +71,7 @@ Test denial of unauthenticated access, revocation, invalid certificates, unsafe 
 2. Build Docker images for the server and provide installation and update scripts with instructions. Store user data and settings separately from installed software.
 3. Version the server and agent independently. Document supported API combinations and check compatibility before switching versions. Prepare stable releases for distribution through GitHub Releases.
 4. Verify package authenticity and integrity before applying an update. In v0.1, users may initiate updates manually. Preserve files, settings, tokens, certificates and synchronization state. Back up before data migrations and document safe rollback to a compatible earlier version.
+5. **Required before v0.1 release.** Verify actual Windows agent startup at sign-in in an isolated Windows environment. Confirm one automatic launch, offline recovery and no launch after disabling the setting and signing in again.
 
 **Acceptance.** Test first installation, an update of each component and rollback in an isolated environment. Check that the installer works without development tools and that the server installation scripts work with the supplied images. Confirm rejection of corrupted or untrusted packages and incompatible API combinations. Verify backups, retained credentials, file checksums and continued synchronization after upgrading and rolling back.
 

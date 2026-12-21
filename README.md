@@ -32,7 +32,7 @@ The agent initiates outbound HTTPS connections. There is no need to join local n
 
 ## Roadmap
 
-Stages 1, 1.1, 2 and 2.1 have been accepted. Stage 3 and later stages are planned.
+Stages 1, 1.1, 2, 2.1 and 3 have been accepted. Stage 3.1 and later stages are planned.
 
 | Version | Stage | Scope |
 |---|---|---|
@@ -48,6 +48,10 @@ Stages 1, 1.1, 2 and 2.1 have been accepted. Stage 3 and later stages are planne
 See the [technical specification, revision 1.2](docs/SPECIFICATION.md) and [development plan](docs/DEVELOPMENT_PLAN.md) for full requirements and acceptance criteria.
 
 ## Current status
+
+**Stage 3 accepted with agreed limitations.** All 147 automated tests passed. D1–D3 were fixed within the tested scope. Native Edge uploaded and downloaded a 128 MiB file (134,217,728 bytes). The Windows agent transferred the same file. All three SHA-256 digests matched. Manual checks confirmed role separation, two-way synchronization, conflicts, F5, Refresh, trash and restoration, and all three interface languages in the scenarios reviewed. After a server restart, the agent reconnected automatically and transferred a file.
+
+Real Windows sign-in startup is mandatory in Stage 3.1 before v0.1 release. Disk exhaustion was simulated. The two-hour load test preceded D1–D3 fixes and will be repeated during pilot operation. On the last Ctrl+C stop, the port was free and no matching Python process was found. Normal BAT completion was unconfirmed. The cause is unknown and the author deferred a fix. See the [Stage 3 report](docs/STAGE_3_REPORT.md) and [manual acceptance record](docs/STAGE_3_MANUAL.md).
 
 The author and architect accepted Stage 2.1 with one non-critical limitation. In the Windows agent, Ctrl+A/C/V/X still fail with the Russian keyboard layout. Use Shift+Insert to paste. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. The v0.1 server, multilingual web interface and Windows agent are available for local testing. Printing is not yet available. See [web interface testing](docs/STAGE_1_REPORT.md), [server stabilization](docs/STAGE_1_1_REPORT.md) and [agent setup and testing](docs/STAGE_2_REPORT.md).
 

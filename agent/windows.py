@@ -93,6 +93,15 @@ def autostart(enabled=None):
         return False
 
 
+_locks = {}
+
+
+def locked(directory):
+    handle = _locks.get(directory.resolve())
+    return (handle is not None and not handle.closed
+            and os.path.samestat((directory / "agent.lock").lstat(), os.fstat(handle.fileno())))
+
+
 def lock(directory):
     import msvcrt
     handle = (directory / "agent.lock").open("a+b")
@@ -102,6 +111,7 @@ def lock(directory):
     except OSError:
         handle.close()
         raise
+    _locks[directory.resolve()] = handle
     return handle
 
 

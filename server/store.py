@@ -4,6 +4,7 @@
 # Date: 16.12.2026
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import sqlite3
@@ -65,10 +66,29 @@ def transaction(path):
 
 
 def init(path):
+    with objects.exclusive(path.parent):
+        return initialize_locked(path, 512 * 1024**2)
+
+
+def initialize_locked(path, quota):
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        candidate = path.with_name(path.name + suffix)
+        if os.path.lexists(candidate):
+            objects.regular(candidate)
     if path.exists():
         from .migrate import legacy
         if legacy(path):
             raise SystemExit(translate("server.old"))
+        with transaction(path) as db:
+            for table in ("users", "sessions", "settings", "entries", "events"):
+                if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                                  (table,)).fetchone():
+                    raise OSError(translate("migration.integrity"))
+            if not db.execute("SELECT 1 FROM settings WHERE id=1").fetchone():
+                raise OSError(translate("migration.integrity"))
+            db.execute("SELECT object_key FROM entries LIMIT 0")
+    elif any(os.path.lexists(path.parent / name) for name in ("pending", "quarantine")):
+        raise OSError(translate("migration.integrity"))
     root = objects.directory(path.parent / "objects")
     with transaction(path) as db:
         db.executescript("""
@@ -88,7 +108,12 @@ def init(path):
         CREATE TABLE IF NOT EXISTS events(
           id INTEGER PRIMARY KEY, stamp INTEGER, actor TEXT, action TEXT, target TEXT);
         """)
-        objects.cleanup(root)
+        # executescript ends the previous transaction.
+        db.execute("BEGIN EXCLUSIVE")
+        if ([r[0] for r in db.execute("PRAGMA integrity_check")] != ["ok"]
+                or db.execute("PRAGMA foreign_key_check").fetchone()):
+            raise OSError(translate("migration.integrity"))
+        objects.cleanup(root, db, quota)
         return not db.execute("SELECT 1 FROM users").fetchone()
 
 
