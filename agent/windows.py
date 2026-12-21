@@ -2,7 +2,7 @@
 # Company: Magnetoring LLC (Armenia)
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
-"""Функции Windows для текущей учётной записи."""
+"""Windows functions for the current user."""
 import base64
 import ctypes as ct
 from ctypes import wintypes as wt
@@ -12,13 +12,29 @@ import subprocess
 import sys
 import winreg
 
+from officebridge_i18n import PACKS
+
+
+def preferred_language():
+    # MUI_LANGUAGE_NAME returns a double-null terminated list in preference order.
+    get_names = ct.windll.kernel32.GetUserPreferredUILanguages
+    count, size = wt.DWORD(), wt.DWORD()
+    if get_names(8, ct.byref(count), None, ct.byref(size)) and size.value:
+        names = ct.create_unicode_buffer(size.value)
+        if get_names(8, ct.byref(count), names, ct.byref(size)):
+            for name in names[:].split("\0"):
+                code = name.lower().split("-")[0]
+                if code in PACKS:
+                    return code
+    return "en"
+
 
 class Blob(ct.Structure):
     _fields_ = [("size", wt.DWORD), ("data", ct.c_void_p)]
 
 
 def protect(data, origin, decrypt=False):
-    """DPAPI без интерфейса и без CRYPTPROTECT_LOCAL_MACHINE."""
+    """Use DPAPI without a UI or CRYPTPROTECT_LOCAL_MACHINE."""
     source = ct.create_string_buffer(data)
     entropy = ct.create_string_buffer(origin.encode())
     src = Blob(len(data), ct.addressof(source))
@@ -64,10 +80,10 @@ def autostart(enabled=None):
             if enabled is None:
                 return current == command()
             if current is not None and current != command():
-                raise OSError("Запись автозапуска принадлежит другой установке")
+                raise OSError("windows.owner")
             if enabled:
                 if len(command()) > 260:
-                    raise OSError("Слишком длинная команда автозапуска")
+                    raise OSError("windows.length")
                 winreg.SetValueEx(key, VALUE, 0, winreg.REG_SZ, command())
             elif current:
                 winreg.DeleteValue(key, VALUE)
@@ -93,5 +109,5 @@ def home():
     path = Path(os.environ["LOCALAPPDATA"]) / "OfficeBridge"
     path.mkdir(mode=0o700, exist_ok=True)
     if path.is_symlink() or path.is_junction():
-        raise OSError("Недопустимый каталог настроек")
+        raise OSError("windows.home")
     return path

@@ -37,7 +37,7 @@ def test_initial_setup(tmp_path, monkeypatch):
         assert password not in rows[0]["password"]
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Запуск BAT проверяется на Windows")
+@pytest.mark.skipif(os.name != "nt", reason="BAT launch requires Windows")
 def test_batch(tmp_path):
     path = tmp_path / "officebridge.db"
     password = secrets.token_urlsafe(18)
@@ -56,7 +56,7 @@ def test_batch(tmp_path):
     try:
         for _ in range(100):
             if process.poll() is not None:
-                pytest.fail("Запуск BAT завершился досрочно")
+                pytest.fail("BAT exited early")
             if (tmp_path / "localhost.crt").exists():
                 try:
                     with socket.create_connection(("127.0.0.1", port), timeout=.2):
@@ -71,7 +71,7 @@ def test_batch(tmp_path):
                           json={"login": "local", "password": password}).status_code == 200
     finally:
         if process.poll() is None:
-            # Завершаем только созданный тестом процесс BAT и его дочерний сервер.
+            # Stop only the BAT process started by this test and its child server.
             subprocess.run(["taskkill.exe", "/PID", str(process.pid), "/T", "/F"],
                            check=True, capture_output=True)
         process.wait(timeout=5)

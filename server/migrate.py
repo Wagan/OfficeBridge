@@ -2,7 +2,7 @@
 # Company: Magnetoring LLC (Armenia)
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
-"""Явная автономная миграция остановленного сервера этапа 1."""
+"""Explicit offline migration from Stage 1."""
 import argparse
 import hashlib
 import os
@@ -12,6 +12,7 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
+from officebridge_i18n import translate
 from . import objects
 
 
@@ -27,13 +28,13 @@ def checksum(path):
 
 def offline(path):
     if any(Path(str(path) + suffix).exists() for suffix in ("-wal", "-shm", "-journal")):
-        raise RuntimeError("Обнаружены служебные файлы SQLite. Проверьте остановку сервера.")
+        raise RuntimeError(translate("migration.sqlite"))
 
 
 def integrity(db):
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or db.execute(
             "PRAGMA foreign_key_check").fetchone():
-        raise RuntimeError("Не пройдена проверка целостности SQLite")
+        raise RuntimeError(translate("migration.integrity"))
 
 
 def convert(db, root):
@@ -43,18 +44,18 @@ def convert(db, root):
     db.execute("ALTER TABLE entries ADD COLUMN object_key TEXT")
     db.execute("ALTER TABLE entries ADD COLUMN size INTEGER")
     if db.execute("SELECT 1 FROM entries WHERE folder=1 AND content IS NOT NULL").fetchone():
-        raise RuntimeError("Неожиданное содержимое каталога")
+        raise RuntimeError(translate("migration.contents"))
     for key, sha, size in db.execute("SELECT id,sha,length(content) FROM entries WHERE folder=0"):
         with objects.Pending(root) as obj:
             with db.blobopen("entries", "content", key, readonly=True) as blob:
                 while block := blob.read(objects.CHUNK):
                     obj.write(block)
             if obj.sha.hexdigest() != sha or obj.size != size:
-                raise RuntimeError(f"Контрольная сумма исходного объекта {key} не совпадает")
+                raise RuntimeError(translate("migration.checksum", key=key))
             obj.publish()
             with objects.open_object(root, obj.key) as file:
                 if not objects.verify(file, size, sha):
-                    raise RuntimeError(f"Ошибка записи объекта {key}")
+                    raise RuntimeError(translate("migration.write", key=key))
             db.execute("UPDATE entries SET object_key=?,size=? WHERE id=?", (obj.key, size, key))
     db.execute("ALTER TABLE entries DROP COLUMN content")
     db.commit()
@@ -66,16 +67,16 @@ def migrate(directory):
     path = directory / "officebridge.db"
     offline(path)
     if not legacy(path):
-        raise RuntimeError("База не содержит столбца BLOB этапа 1")
+        raise RuntimeError(translate("migration.blob"))
     root = directory / "objects"
     if root.exists():
-        raise RuntimeError("Каталог objects уже существует. Проверьте предыдущую попытку.")
+        raise RuntimeError(translate("migration.exists"))
     backup_dir = Path(tempfile.mkdtemp(prefix="backup-stage1-", dir=directory))
     backup = backup_dir / path.name
     shutil.copyfile(path, backup)
     original = checksum(backup)
     if checksum(path) != original:
-        raise RuntimeError("База изменилась во время резервирования")
+        raise RuntimeError(translate("migration.changed"))
     with tempfile.TemporaryDirectory(prefix="migration-", dir=directory) as work:
         candidate = Path(work) / path.name
         staged = objects.directory(Path(work) / "objects")
@@ -84,7 +85,7 @@ def migrate(directory):
             convert(db, staged)
         offline(path)
         if checksum(path) != original or checksum(backup) != original:
-            raise RuntimeError("Источник или копия изменились. Переключение отменено.")
+            raise RuntimeError(translate("migration.cancel"))
         staged.rename(root)
         try:
             os.replace(candidate, path)
@@ -96,6 +97,6 @@ def migrate(directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path, help="Каталог с officebridge.db")
+    parser.add_argument("directory", type=Path, help=translate("migration.directory"))
     args = parser.parse_args()
-    print("Резервная копия:", migrate(args.directory.resolve()))
+    print(translate("migration.backup"), migrate(args.directory.resolve()))

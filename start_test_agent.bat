@@ -12,12 +12,13 @@ if not defined LOCALAPPDATA goto failed
 if not exist ".venv\Scripts\python.exe" goto failed
 set "OB_TEST=%LOCALAPPDATA%\OfficeBridge-Test"
 if not exist "%OB_TEST%\server\localhost.crt" (
-    echo Сначала запустите start_test_server.bat и создайте тестового администратора.
+    ".venv\Scripts\python.exe" officebridge_i18n.py --message launch.first
     pause
     exit /b 1
 )
 set "LOCALAPPDATA=%OB_TEST%\profile"
-echo Тестовая папка обмена: "%OB_TEST%\share"
+".venv\Scripts\python.exe" officebridge_i18n.py --message launch.share
+echo "%OB_TEST%\share"
 set "PREP=import json, os, sys; from pathlib import Path;"
 set "PREP=%PREP% root=Path(os.environ['OB_TEST']); profile=root/'profile'; home=profile/'OfficeBridge';"
 set "PREP=%PREP% share=root/'share'; cert=root/'server'/'localhost.crt'; cfg=home/'settings.json';"
@@ -35,6 +36,10 @@ call start_agent.bat
 exit /b %errorlevel%
 
 :failed
-echo Запуск отменён. Проверьте .venv, тестовый профиль, адрес сервера и папку обмена.
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" officebridge_i18n.py --message launch.test_agent
+) else (
+    echo Prepare .venv as described in README.md
+)
 pause
 exit /b 1

@@ -2,7 +2,7 @@
 # Company: Magnetoring LLC (Armenia)
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
-"""Неизменяемые объекты. Имена генерирует только сервер."""
+"""Immutable objects with server-generated names."""
 import hashlib
 import logging
 import os
@@ -11,6 +11,8 @@ import secrets
 import stat
 from pathlib import Path
 
+from officebridge_i18n import translate
+
 CHUNK = 256 * 1024
 _retired = set()
 
@@ -18,13 +20,13 @@ _retired = set()
 def directory(path):
     path.mkdir(mode=0o700, exist_ok=True)
     if path.is_symlink() or path.is_junction() or not path.is_dir():
-        raise OSError("Недопустимый каталог хранилища")
+        raise OSError(translate("storage.directory"))
     return path
 
 
 def location(root, key):
     if not re.fullmatch("[0-9a-f]{32}", key or "") or root.is_symlink() or root.is_junction():
-        raise OSError("Недопустимая ссылка на содержимое")
+        raise OSError(translate("storage.reference"))
     return root / key
 
 
@@ -33,7 +35,7 @@ def open_object(root, key):
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or getattr(
             info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-        raise OSError("Недопустимый тип объекта")
+        raise OSError(translate("storage.type"))
     return path.open("rb")
 
 
@@ -50,10 +52,10 @@ def discard(path):
     try:
         path.unlink(missing_ok=True)
     except PermissionError:
-        # Windows может удерживать файл до завершения параллельного скачивания.
+        # Windows can hold the file open until a concurrent download finishes.
         _retired.add(path)
     except OSError:
-        logging.warning("Не удалось удалить выведенный из использования объект")
+        logging.warning(translate("storage.discard"))
     else:
         _retired.discard(path)
 
@@ -98,7 +100,7 @@ class Pending:
 
 
 def cleanup(root):
-    # Только при подготовке единственного экземпляра сервера.
+    # Run only during single-instance startup.
     for path in root.iterdir():
         if re.fullmatch(r"[a-f0-9]{32}\.part", path.name):
             discard(path)

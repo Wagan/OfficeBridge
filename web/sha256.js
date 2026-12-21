@@ -2,8 +2,8 @@
 // Company: Magnetoring LLC (Armenia)
 // Email: vagan@magnetoring.am
 // Date: 17.12.2026
-// SHA-256 (FIPS 180-4): Web Crypto digest требует единого буфера.
-// Читаем Blob блоками по 1 МиБ, кратными размеру блока SHA-256.
+// SHA-256 (FIPS 180-4). Web Crypto digest needs one contiguous buffer.
+// Read 1 MiB chunks aligned to the SHA-256 block size.
 async function hash(file) {
   const h = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
     0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);

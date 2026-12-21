@@ -1,5 +1,7 @@
 # OfficeBridge
 
+[English](README.md) · [Русский](README.ru.md) · [Հայերեն](README.hy.md)
+
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 OfficeBridge is a lightweight, self-hosted gateway for secure file exchange and remote printing between independent computer networks. Client computers do not need public IP addresses.
@@ -8,11 +10,11 @@ OfficeBridge is an international open-source project of Magnetoring LLC (Armenia
 
 **Available now for local testing**
 
-One Windows agent and multiple browser users can securely exchange files in both directions. The current build supports nested folders, conflict handling and recycle bin recovery.
+One Windows agent and multiple browser users can securely exchange files in both directions. The current build supports English, Russian and Armenian interfaces, nested folders, conflict handling and recycle bin recovery.
 
 **Planned features**
 
-Upcoming stages cover multilingual interfaces, standalone distribution, VPS deployment and remote printing. PDF printing is scheduled for v0.2, followed by additional formats in v0.3 and direct Windows printing in v1.0, subject to feasibility.
+Upcoming stages cover standalone distribution, VPS deployment and remote printing. PDF printing is scheduled for v0.2, followed by additional formats in v0.3 and direct Windows printing in v1.0, subject to feasibility.
 
 ## Author
 
@@ -30,7 +32,7 @@ The agent initiates outbound HTTPS connections. There is no need to join local n
 
 ## Roadmap
 
-Stages 1, 1.1 and 2 are complete. All stages from 2.1 onward are planned.
+Stages 1, 1.1, 2 and 2.1 have been accepted. Stage 3 and later stages are planned.
 
 | Version | Stage | Scope |
 |---|---|---|
@@ -47,13 +49,13 @@ See the [technical specification, revision 1.2](docs/SPECIFICATION.md) and [deve
 
 ## Current status
 
-Stages 1, 1.1 and 2 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. The v0.1 server, Russian-language web interface and Windows agent are available for local testing. Printing is not yet available. See [web interface testing](docs/STAGE_1_REPORT.md), [server stabilization](docs/STAGE_1_1_REPORT.md) and [agent setup and testing](docs/STAGE_2_REPORT.md).
+The author and architect accepted Stage 2.1 with one non-critical limitation. In the Windows agent, Ctrl+A/C/V/X still fail with the Russian keyboard layout. Use Shift+Insert to paste. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. The v0.1 server, multilingual web interface and Windows agent are available for local testing. Printing is not yet available. See [web interface testing](docs/STAGE_1_REPORT.md), [server stabilization](docs/STAGE_1_1_REPORT.md) and [agent setup and testing](docs/STAGE_2_REPORT.md).
 
 ### Languages and contributions
 
-English is the official language of this public GitHub repository. Stage 2.1 will add Russian and Armenian editions of this README, `README.ru.md` and `README.hy.md`, with language links in all three editions. Existing source comments will be translated into English at that stage.
+English is the official repository language. The browser and Windows agent separately remember your explicit language choice. Without one, they use the first supported browser or Windows UI language. English (`en`) is the fallback alongside Russian (`ru`) and Armenian (`hy`). Changing language keeps file names and unsaved form values intact. The server console defaults to English. Set `$env:OFFICEBRIDGE_LANG = 'hy'` or `'ru'` before launch to change it.
 
-The web interface and Windows agent will each remember the user's language. English (`en`) will be the base and fallback language, alongside Russian (`ru`) and Armenian (`hy`). Both interfaces will discover UTF-8 JSON translations in `locales/` automatically. Stable English message keys will cover labels, messages, errors and log entries. Contributors will be able to add languages without code changes by forking the project and opening a pull request. Stage 2.1 will provide English instructions in `CONTRIBUTING.md`, automatic resource checks and visual and terminology checks for Armenian.
+The shared `locales/` directory contains automatically discovered UTF-8 JSON files with stable English identifiers for labels, messages, errors and logs. Run `python officebridge_i18n.py --check` from the project root without installing dependencies. See [translation instructions](CONTRIBUTING.md) to add a language via GitHub fork and pull request. See the [Stage 2.1 report](docs/STAGE_2_1_REPORT.md) for acceptance results. The author approved the Armenian interface appearance and the wording reviewed. The Armenian resources have not undergone a comprehensive linguistic review.
 
 ### Distribution and updates
 

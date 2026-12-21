@@ -2,7 +2,8 @@
 # Company: Magnetoring LLC (Armenia)
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
-"""Одна папка, один агент. В сеть уходят только относительные имена."""
+"""One folder and one agent. Only relative names travel over the network."""
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -18,13 +19,28 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
+from officebridge_i18n import translate
+
 DIR = "dir"
 META = ".officebridge"
 BLOCK = 256 * 1024
 
 
+@dataclass
+class Message:
+    key: str
+    params: dict
+
+    def render(self, lang=None):
+        return translate(self.key, lang, **self.params)
+
+    def __str__(self):
+        return self.render()
+
+
 class SyncError(Exception):
-    pass
+    def __str__(self):
+        return translate(self.args[0])
 
 
 def require(ok, message):
@@ -37,7 +53,7 @@ def origin(url):
     require(parsed.scheme == "https" and parsed.hostname and not parsed.username
             and "@" not in parsed.netloc and not parsed.query and not parsed.fragment
             and parsed.path in ("", "/") and not re.search(r"[\s\\%]", url)
-            and parsed.port != 0, "Укажите адрес вида https://localhost:8443")
+            and parsed.port != 0, "sync.url")
     return "https://" + parsed.netloc.lower()
 
 
@@ -48,16 +64,16 @@ def valid(name):
             and not re.search(r'[<>:"/\\|?*\x00-\x1f]', name)
             and not re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]",
                                  name.split(".")[0].rstrip().upper()),
-            "Недопустимое или зарезервированное имя Windows")
+            "sync.name")
     return name
 
 
 def info(path):
     s = path.lstat()
     require(not stat.S_ISLNK(s.st_mode) and not getattr(s, "st_file_attributes", 0)
-            & stat.FILE_ATTRIBUTE_REPARSE_POINT, "Обнаружена ссылка или точка повторной обработки")
+            & stat.FILE_ATTRIBUTE_REPARSE_POINT, "sync.link")
     require(stat.S_ISDIR(s.st_mode) or (stat.S_ISREG(s.st_mode) and s.st_nlink == 1),
-            "Небезопасный тип файла или жёсткая ссылка")
+            "sync.unsafe")
     return s
 
 
@@ -67,8 +83,8 @@ def identity(path):
             info(ancestor)
         s = info(path)
     except OSError as exc:
-        raise SyncError("Локальная папка недоступна. Проверьте путь, подключение диска и права доступа.") from exc
-    require(stat.S_ISDIR(s.st_mode), "Выбранная папка недоступна")
+        raise SyncError("sync.unavailable") from exc
+    require(stat.S_ISDIR(s.st_mode), "sync.folder")
     return [s.st_dev, s.st_ino, getattr(s, "st_birthtime_ns", 0)]
 
 
@@ -94,16 +110,16 @@ def fingerprint(path):
     if stat.S_ISDIR(before.st_mode):
         return DIR
     with path.open("rb") as file:
-        require(os.path.samestat(before, os.fstat(file.fileno())), "Файл сменился при открытии")
+        require(os.path.samestat(before, os.fstat(file.fileno())), "sync.opened")
         result = hashlib.file_digest(file, "sha256").hexdigest()
     after = info(path)
     require(os.path.samestat(before, after) and before.st_mtime_ns == after.st_mtime_ns
-            and before.st_size == after.st_size, "Файл меняется, повторим сверку")
+            and before.st_size == after.st_size, "sync.changing")
     return result
 
 
 def unique(paths):
-    require(len({p.casefold() for p in paths}) == len(paths), "Коллизия имён без учёта регистра")
+    require(len({p.casefold() for p in paths}) == len(paths), "sync.case")
 
 
 def scan(root, nodes=None):
@@ -134,14 +150,14 @@ def snapshot(data):
         parts = []
         cursor = key
         while cursor is not None:
-            require(cursor in rows and len(parts) < len(rows), "Ошибка дерева на сервере")
+            require(cursor in rows and len(parts) < len(rows), "sync.tree")
             parent = rows[cursor]
-            require(cursor == key or parent["folder"], "Неверный родитель")
+            require(cursor == key or parent["folder"], "sync.parent")
             parts.append(valid(parent["name"]))
             cursor = parent["parent"]
         name = "/".join(reversed(parts))
         require(name not in tree and (row["folder"] or re.fullmatch("[a-f0-9]{64}", row["sha"])),
-                "Неверное описание файла")
+                "sync.metadata")
         tree[name] = DIR if row["folder"] else row["sha"]
         ids[name] = key
     unique(tree)
@@ -155,11 +171,11 @@ def signature(value):
 class Agent:
     def __init__(self, url, token, folder, state, cert="", log=print, stopped=lambda: False):
         self.url = origin(url)
-        require(re.fullmatch(r"[A-Za-z0-9_-]{20,128}", token), "Проверьте токен агента")
+        require(re.fullmatch(r"[A-Za-z0-9_-]{20,128}", token), "sync.token")
         self.root = Path(folder)
         require(self.root.is_absolute() and not str(self.root).startswith("\\\\")
                 and self.root != self.root.parent and ".." not in self.root.parts,
-                "Выберите локальную папку обмена")
+                "sync.choose")
         self.root_id = identity(self.root)
         self.root = self.root.resolve(strict=True)
         self.state = Path(state)
@@ -167,19 +183,19 @@ class Agent:
         project = Path(__file__).resolve().parents[1]
         require(not home.is_relative_to(self.root) and not self.root.is_relative_to(home)
                 and not project.is_relative_to(self.root) and not self.root.is_relative_to(project),
-                "Выберите отдельную папку вне программы и настроек")
+                "sync.separate")
         self.meta = self.root / META
         self.marker = None
         self.log, self.stopped = log, stopped
         try:
             self.context = ssl.create_default_context(cafile=cert or None)
         except OSError as exc:
-            raise SyncError("Не удалось загрузить сертификат HTTPS. Проверьте путь и формат PEM.") from exc
+            raise SyncError("sync.certificate") from exc
         self.token = token
 
     def guard(self):
-        require(not self.stopped(), "Сверка приостановлена")
-        require(identity(self.root) == self.root_id, "Локальная папка заменена. Проверьте настройки.")
+        require(not self.stopped(), "sync.stopped")
+        require(identity(self.root) == self.root_id, "sync.replaced")
 
     def target(self, key):
         self.guard()
@@ -197,10 +213,10 @@ class Agent:
                 f.write(b"OfficeBridge-v1:" + secrets.token_hex(16).encode())
         info(self.meta)
         marker = self.meta / "owner"
-        require(info(marker).st_size == 48, "Занята служебная папка .officebridge")
+        require(info(marker).st_size == 48, "sync.private")
         content = marker.read_bytes()
         require(re.fullmatch(rb"OfficeBridge-v1:[a-f0-9]{32}", content),
-                "Занята служебная папка .officebridge")
+                "sync.private")
         return content.decode()
 
     def private_dir(self, name):
@@ -211,8 +227,7 @@ class Agent:
         return folder
 
     def keep_base(self, tree):
-        # При удалении на ПК и одновременной замене через Web старых байтов
-        # уже нет ни в общем каталоге, ни в API. Держим одну текущую копию.
+        # Keep one confirmed copy in case a web replacement coincides with local deletion.
         cache = self.private_dir("base")
         for key, digest in tree.items():
             if digest == DIR:
@@ -226,7 +241,7 @@ class Agent:
                 tmp = Path(out.name)
             try:
                 shutil.copyfile(path, tmp)
-                require(fingerprint(tmp) == digest, "Файл изменился при подтверждении")
+                require(fingerprint(tmp) == digest, "sync.confirm")
                 tmp.replace(dest)
             finally:
                 tmp.unlink(missing_ok=True)
@@ -234,7 +249,7 @@ class Agent:
 
     def recycle_base(self, key, digest):
         prev = self.private_dir("base") / digest
-        require(fingerprint(prev) == digest, "Нет подтверждённой копии для корзины")
+        require(fingerprint(prev) == digest, "sync.no_copy")
         dst = self.private_dir("Корзина") / signature([key, digest])
         dst.mkdir(mode=0o700, exist_ok=True)
         info(dst)
@@ -244,12 +259,12 @@ class Agent:
                 tmp = Path(out.name)
             try:
                 shutil.copyfile(prev, tmp)
-                require(fingerprint(tmp) == digest, "Не удалось записать копию в корзину")
+                require(fingerprint(tmp) == digest, "sync.trash_write")
                 tmp.rename(saved)
             finally:
                 tmp.unlink(missing_ok=True)
-        require(fingerprint(saved) == digest, "Не удалось сохранить удалённую копию")
-        self.log("Удалённая версия сохранена в локальной корзине: " + key)
+        require(fingerprint(saved) == digest, "sync.deleted_copy")
+        self.log(Message("sync.saved", {"name": key}))
 
     def read_base(self):
         try:
@@ -262,7 +277,7 @@ class Agent:
                 return data["tree"], data["ids"], data["nodes"], signed
         except (FileNotFoundError, UnicodeError, ValueError, KeyError, TypeError):
             pass
-        self.log("Нет подтверждённого состояния. Объединение без удалений.")
+        self.log(Message("sync.merge", {}))
         return {}, {}, {}, None
 
     def request(self, method, path, **kwargs):
@@ -274,7 +289,7 @@ class Agent:
     def refresh(self, expected=None):
         data = self.request("GET", "state")
         require(expected is None or expected == data["revision"],
-                "Дерево изменилось во время обмена, повторим сверку")
+                "sync.changed")
         self.rev = data["revision"]
         self.remote, self.ids = snapshot(data)
         self.client.headers["X-Revision"] = str(self.rev)
@@ -289,26 +304,26 @@ class Agent:
         query = {"parent": self.ids[parent] if parent else 0, "replace": self.ids.get(key, 0)}
         before = info(path)
         with path.open("rb") as f:
-            require(os.path.samestat(before, os.fstat(f.fileno())), "Источник подменён")
+            require(os.path.samestat(before, os.fstat(f.fileno())), "sync.source")
             def blocks():
                 while chunk := f.read(BLOCK):
-                    require(not self.stopped(), "Пауза")
+                    require(not self.stopped(), "sync.pause")
                     yield chunk
             self.mutate("upload", params=query, content=blocks(), headers={
                 "X-Name": quote(name, safe=""), "Content-Length": str(before.st_size),
                 "X-SHA256": digest})
-        require(self.remote.get(key) == digest, "Не подтверждена загрузка")
-        self.log("На сервер: " + key)
+        require(self.remote.get(key) == digest, "sync.unconfirmed")
+        self.log(Message("sync.uploaded", {"name": key}))
 
     def archive(self, key, digest):
         path = self.target(key)
-        require(fingerprint(path) == digest, "Локальная версия изменилась")
+        require(fingerprint(path) == digest, "sync.local")
         trash = self.private_dir("Корзина")
         dest = trash / secrets.token_hex(12)
         dest.mkdir(mode=0o700)
         saved = dest / path.name
         path.rename(saved)
-        require(fingerprint(saved) == digest, "Обнаружена правка. Файл сохранён в локальной корзине.")
+        require(fingerprint(saved) == digest, "sync.edited")
         return saved
 
     def download(self, key, digest, prior=None):
@@ -319,21 +334,21 @@ class Agent:
             h = hashlib.sha256()
             with self.client.stream("GET", f"/api/file/{self.ids[key]}", params={"sha": digest}) as r:
                 r.raise_for_status()
-                require(r.headers.get("X-SHA256") == digest, "Неверный заголовок SHA-256")
+                require(r.headers.get("X-SHA256") == digest, "sync.header")
                 with tmp.open("wb") as out:
                     for part in r.iter_bytes(BLOCK):
-                        require(not self.stopped(), "Пауза")
+                        require(not self.stopped(), "sync.pause")
                         h.update(part)
                         out.write(part)
                     out.flush()
                     os.fsync(out.fileno())
-            require(h.hexdigest() == digest, "Ошибка SHA-256 при скачивании")
+            require(h.hexdigest() == digest, "sync.digest")
             self.refresh(self.rev)
             path = self.target(key)
             saved = self.archive(key, prior) if prior else None
             try:
-                # На Windows rename отказывает при занятом назначении.
-                require(not os.path.lexists(path), "Имя уже занято на диске")
+                # Windows rename fails when the destination exists.
+                require(not os.path.lexists(path), "sync.occupied")
                 tmp.rename(path)
             except BaseException:
                 if saved and not os.path.lexists(path):
@@ -341,7 +356,7 @@ class Agent:
                 raise
             if saved and fingerprint(saved) == prior:
                 saved.unlink()
-            self.log("С сервера: " + key)
+            self.log(Message("sync.downloaded", {"name": key}))
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -355,14 +370,14 @@ class Agent:
                 return candidate
             if candidate not in self.remote and not os.path.lexists(self.target(candidate)):
                 return candidate
-        raise SyncError("Выберите другое имя для конфликтной копии")
+        raise SyncError("sync.conflict_name")
 
     def move(self, old, new, digest):
         source, dest = self.target(old), self.target(new)
-        require(fingerprint(source) == digest, "Локальный объект изменился")
-        require(not os.path.lexists(dest) or source == dest, "Имя занято")
+        require(fingerprint(source) == digest, "sync.object")
+        require(not os.path.lexists(dest) or source == dest, "sync.taken")
         source.rename(dest)
-        self.log(f"Переименование: {old} → {new}")
+        self.log(Message("sync.rename", {"old": old, "new": new}))
 
     def reconcile(self):
         self.marker = self.prepare()
@@ -378,7 +393,7 @@ class Agent:
         def unchanged(tree, key):
             return subtree(tree, key) == subtree(base, key)
 
-        # Серверное переименование без изменения содержимого сохраняет id.
+        # Server renames preserve the ID for unchanged content.
         now = {v: k for k, v in self.ids.items()}
         for old in sorted(ids, key=len):
             new = now.get(ids[old])
@@ -388,7 +403,7 @@ class Agent:
                 self.move(old, new, local[old])
                 local = scan(self.root)
 
-        # Локальное переименование в пределах одного родителя.
+        # Local rename under the same parent.
         for old in sorted(base, key=len):
             if (old in local or old not in self.remote or not unchanged(self.remote, old)
                     or ids.get(old) != self.ids.get(old)):
@@ -399,7 +414,7 @@ class Agent:
             if len(candidates) == 1:
                 name = candidates[0].split("/")[-1]
                 self.mutate("rename", json={"id": self.ids[old], "name": name})
-                self.log("Переименовано на сервере: " + name)
+                self.log(Message("sync.renamed", {"name": name}))
 
         unique(set(local) | set(self.remote))
         for key in sorted(set(local) & set(self.remote)):
@@ -410,7 +425,7 @@ class Agent:
                 for k in subtree(base, key):
                     del base[k]
 
-        # Сначала создание и перенос, удаления только после успешной передачи.
+        # Create and move first. Delete only after a successful transfer.
         pending = []
         order = sorted(set(local) | set(self.remote), key=lambda k: (k.count("/"), k))
         for key in order:
@@ -427,15 +442,15 @@ class Agent:
                     pending.append((key, bool(left)))
                     continue
                 if prior and (left or right) != DIR:
-                    self.log("Удаление и правка: сохраняем изменённую копию " + key)
+                    self.log(Message("sync.keep", {"name": key}))
                     if left is None and prior != DIR:
                         self.recycle_base(key, prior)
                 if left == DIR:
                     self.mutate("mkdir", json={"name": name, "parent": self.ids.get(parent)})
-                    self.log("Папка на сервере: " + key)
+                    self.log(Message("sync.remote_folder", {"name": key}))
                 elif right == DIR:
                     self.target(key).mkdir()
-                    self.log("Папка на диске: " + key)
+                    self.log(Message("sync.local_folder", {"name": key}))
                 elif left:
                     self.upload(key, left)
                 else:
@@ -449,39 +464,39 @@ class Agent:
                 if self.remote.get(new) != left:
                     self.upload(new, left, key)
                 if os.path.lexists(self.target(new)):
-                    require(fingerprint(self.target(new)) == left, "Имя конфликтной копии занято")
+                    require(fingerprint(self.target(new)) == left, "sync.conflict_taken")
                     self.download(key, right, left)
                 else:
                     self.move(key, new, left)
                     self.download(key, right)
-                self.log("Конфликт. Обе версии сохранены: " + new)
+                self.log(Message("sync.conflict", {"name": new}))
 
         if pending:
             self.refresh(self.rev)
             checked = scan(self.root)
             for key, on_disk in pending:
                 self.guard()
-                require(self.marker == self.prepare(), "Служебная папка изменилась. Удаления отменены.")
+                require(self.marker == self.prepare(), "sync.private_changed")
                 require(original_state and self.state.read_bytes() == original_state,
-                        "Состояние изменилось. Удаления отменены.")
+                        "sync.state")
                 if on_disk:
                     require(unchanged(checked, key) and key not in self.remote,
-                            "Изменение перед удалением с диска")
+                            "sync.disk_change")
                     self.archive(key, checked[key])
-                    self.log("В локальную корзину: " + key)
+                    self.log(Message("sync.local_trash", {"name": key}))
                 else:
                     require(not os.path.lexists(self.target(key)) and unchanged(self.remote, key),
-                            "Изменение перед удалением на сервере")
+                            "sync.server_change")
                     self.mutate("trash", json={"id": self.ids[key]})
-                    self.log("В корзину сервера: " + key)
+                    self.log(Message("sync.server_trash", {"name": key}))
 
         nodes = {}
         final = scan(self.root, nodes)
-        require(final == self.remote, "Есть новые изменения, повторим сверку")
+        require(final == self.remote, "sync.retry")
         cache = self.keep_base(final)
         self.refresh(self.rev)
         self.guard()
-        require(self.marker == self.prepare(), "Служебная папка изменилась")
+        require(self.marker == self.prepare(), "sync.marker")
         data = {"origin": self.url, "folder": str(self.root), "root": self.root_id,
                 "revision": self.rev, "tree": final, "ids": self.ids, "nodes": nodes,
                 "marker": self.marker}

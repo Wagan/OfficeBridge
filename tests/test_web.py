@@ -2,7 +2,12 @@
 # Company: Magnetoring LLC (Armenia)
 # Email: vagan@magnetoring.am
 # Date: 16.12.2026
+import hashlib
+
+import httpx
 from playwright.sync_api import expect, sync_playwright
+
+from agent.office_sync import Agent
 
 
 def test_edge(service, client):
@@ -10,7 +15,7 @@ def test_edge(service, client):
     errors = []
     interrupt = False
 
-    # HTTPX проверяет именно тестовый сертификат. Хранилище доверия Windows не меняется.
+    # HTTPX verifies the test certificate without changing Windows trust settings.
     def forward(route):
         nonlocal interrupt
         req = route.request
@@ -30,7 +35,7 @@ def test_edge(service, client):
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True)
-        page = browser.new_page()
+        page = browser.new_page(locale="ru-RU")
         page.set_default_timeout(5000)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route("**/*", forward)
@@ -72,5 +77,84 @@ def test_edge(service, client):
         expect(page.locator("#list")).to_contain_text("копия.txt")
         page.click("#exit")
         expect(page.locator("#signin")).to_be_visible()
+        assert not errors
+        browser.close()
+
+
+def test_conflict_refresh_order(service, admin, tmp_path):
+    url, context, _, db = service
+    token = admin.post("/api/token").json()["token"]
+    share, profile = tmp_path / "share", tmp_path / "profile"
+    share.mkdir()
+    profile.mkdir()
+    agent = Agent(url, token, share, profile / "state.json", str(db.parent / "localhost.crt"), log=lambda _: None)
+    file = share / "test.txt"
+    file.write_bytes(b"base")
+    agent.cycle()
+    requests, errors = [], []
+
+    with httpx.Client(verify=context, trust_env=False) as http, sync_playwright() as pw:
+        def forward(route):
+            request = route.request
+            if not request.url.startswith(url + "/"):
+                route.abort()
+                return
+            http.cookies.clear()
+            response = http.get(request.url, headers=request.all_headers())
+            assert response.headers["cache-control"] == "no-store"
+            requests.append(request.url[len(url):])
+            route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.content)
+
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page()
+        page.set_default_timeout(6000)
+        page.context.add_cookies([{"name": "__Host-officebridge", "value": admin.cookies["__Host-officebridge"],
+                                   "url": url + "/", "secure": True, "httpOnly": True}])
+        page.route("**/*", forward)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url)
+        expect(page.locator("#list")).to_contain_text(file.name)
+
+        # Hold a real response until a newer refresh has rendered the conflict.
+        page.evaluate("""() => {
+            const original = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await original(...args);
+                if (args[0] === "/api/state" && !window.releaseOld)
+                    await new Promise(resolve => window.releaseOld = resolve);
+                return response;
+            };
+            window.oldRefresh = refresh();
+        }""")
+        page.wait_for_function("() => !!window.releaseOld")
+        before = admin.get("/api/state").json()
+        admin.post("/api/upload", params={"replace": before["entries"][0]["id"]}, content=b"web",
+                   headers={"X-Name": file.name, "X-Revision": str(before["revision"]),
+                            "X-SHA256": hashlib.sha256(b"web").hexdigest()}).raise_for_status()
+        file.write_bytes(b"local")
+        agent.cycle()
+        latest = admin.get("/api/state").json()
+        assert len(latest["entries"]) == 2
+        assert {(share / row["name"]).read_bytes() for row in latest["entries"]} == {b"web", b"local"}
+        listing = page.locator("#list .item")
+        requests.clear()
+        page.click("#refresh")
+        expect(listing).to_have_count(2)
+        assert requests == ["/api/state"]
+        page.evaluate("async () => { window.releaseOld(); await window.oldRefresh; }")
+        assert page.evaluate("state.revision") == latest["revision"]
+        expect(listing).to_have_count(2)
+
+        session = page.context.new_cdp_session(page)
+        for bypass in (False, True):
+            requests.clear()
+            with page.expect_navigation():
+                session.send("Page.reload", {"ignoreCache": bypass})
+            expect(listing).to_have_count(2)
+            assert requests.index("/locales") < requests.index("/api/state")
+            assert requests.count("/api/state") == 1
+            assert page.evaluate("state.revision") == latest["revision"]
+            for row in latest["entries"]:
+                expect(page.locator("#list")).to_contain_text(row["name"])
         assert not errors
         browser.close()

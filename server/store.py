@@ -12,6 +12,7 @@ from contextlib import contextmanager
 
 from fastapi import HTTPException
 
+from officebridge_i18n import translate
 from . import objects
 
 
@@ -36,17 +37,17 @@ def matches(password, stored):
 
 
 def validate_user(name, password):
-    check(re.fullmatch(r"[\w.-]{1,48}", name), "Недопустимый логин")
+    check(re.fullmatch(r"[\w.-]{1,48}", name), "error.login")
     check(12 <= len(password) <= 128 and password.strip(),
-          "Пароль должен содержать от 12 до 128 символов")
+          "error.password")
 
 
 def valid_name(name):
     name = unicodedata.normalize("NFC", name)
     check(name and not name.endswith((" ", ".")) and len(name.encode("utf-16-le")) <= 510
-          and not re.search(r'[<>:"/\\|?*\x00-\x1f]', name), "Недопустимое имя")
+          and not re.search(r'[<>:"/\\|?*\x00-\x1f]', name), "error.name")
     check(not re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]",
-                           name.split(".")[0].rstrip().upper()), "Системное имя Windows")
+                           name.split(".")[0].rstrip().upper()), "error.reserved")
     return name
 
 
@@ -67,7 +68,7 @@ def init(path):
     if path.exists():
         from .migrate import legacy
         if legacy(path):
-            raise SystemExit("Обнаружена база этапа 1. Автомиграция отключена. См. README.md.")
+            raise SystemExit(translate("server.old"))
     root = objects.directory(path.parent / "objects")
     with transaction(path) as db:
         db.executescript("""
@@ -94,7 +95,7 @@ def init(path):
 def add_user(db, login, password, admin=False):
     validate_user(login, password)
     check(not db.execute("SELECT 1 FROM users WHERE login=?", (login.casefold(),)).fetchone(),
-          "Логин занят", 409)
+          "error.login_taken", 409)
     db.execute("INSERT INTO users(login,password,admin) VALUES(?,?,?)",
                (login.casefold(), password_hash(password), int(admin)))
 
@@ -111,16 +112,16 @@ def used(db):
 
 def entry(db, key, deleted=False):
     row = db.execute("SELECT id,name,parent,folder,trash,sha,object_key,size FROM entries WHERE id=?", (key,)).fetchone()
-    check(row and (row["trash"] is not None) == deleted, "Объект не найден", 404)
+    check(row and (row["trash"] is not None) == deleted, "error.item", 404)
     return row
 
 
 def available(db, parent, name, exclude=0):
     if parent is not None:
-        check(entry(db, parent)["folder"], "Родитель не является папкой")
+        check(entry(db, parent)["folder"], "error.parent")
     check(not db.execute("""SELECT 1 FROM entries WHERE parent IS ? AND folded=?
           AND trash IS NULL AND id!=?""", (parent, name.casefold(), exclude)).fetchone(),
-          "Имя занято. Выберите другое имя.", 409)
+          "error.taken", 409)
 
 
 def create(db, parent, name, object_key=None, sha=None, size=None):
@@ -135,13 +136,13 @@ def change(db, op, key, name):
     restore = op == "restore"
     row = entry(db, key, restore)
     if op == "trash":
-        # Один идентификатор объединяет только элементы данного удаления.
+        # Group only items deleted together.
         db.execute("""WITH RECURSIVE tree(id) AS (
             SELECT ? UNION ALL SELECT e.id FROM entries e JOIN tree t ON e.parent=t.id
             WHERE e.trash IS NULL)
             UPDATE entries SET trash=? WHERE id IN (SELECT id FROM tree)""", (key, key))
     else:
-        check(not restore or row["trash"] == key, "Сначала восстановите папку")
+        check(not restore or row["trash"] == key, "error.restore")
         name = valid_name(row["name"] if restore and name is None else name)
         available(db, row["parent"], name, key)
         db.execute("UPDATE entries SET name=?,folded=?,modified=unixepoch() WHERE id=?",

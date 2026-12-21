@@ -20,12 +20,17 @@ set "PREP=%PREP% unsafe=not root.is_absolute() or root.resolve().is_relative_to(
 set "PREP=%PREP% unsafe and sys.exit(1); root.mkdir(mode=0o700,exist_ok=True)"
 ".venv\Scripts\python.exe" -c "%PREP%"
 if errorlevel 1 goto failed
-echo Тестовый сервер https://localhost:18443
-echo Данные: "%OFFICEBRIDGE_DATA%"
+".venv\Scripts\python.exe" officebridge_i18n.py --message launch.address
+".venv\Scripts\python.exe" officebridge_i18n.py --message launch.data
+echo "%OFFICEBRIDGE_DATA%"
 call start_server.bat
 exit /b %errorlevel%
 
 :failed
-echo Запуск отменён. Проверьте .venv и доступ к отдельному тестовому каталогу.
+if exist ".venv\Scripts\python.exe" (
+    ".venv\Scripts\python.exe" officebridge_i18n.py --message launch.test_server
+) else (
+    echo Prepare .venv as described in README.md
+)
 pause
 exit /b 1

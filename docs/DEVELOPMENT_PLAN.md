@@ -4,14 +4,14 @@ Project author — Vagan Sarukhanov
 
 Basis — [Technical specification, revision 1.2](SPECIFICATION.md), with the architectural additions agreed on 18.12.2026.
 
-**Status.** The original v0.1 plan was submitted for approval and subsequently accepted. Stages 1, 1.1 and 2 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. Stage 2.1 is next and requires separate authorization to begin.
+**Status.** The original v0.1 plan was submitted for approval and subsequently accepted. Stages 1, 1.1, 2 and 2.1 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. Stage 3 has not started and requires separate authorization.
 
 **Goal.** Provide a small office with bidirectional file exchange between one shared Windows folder and several users' browsers. A single agent initiates HTTPS connections to the server. No inbound ports are needed on the office PC.
 
 ## Minimal architecture
 
 - **Server** — Python, FastAPI and SQLite. Keep API, authorization, database and file handling modules in `server/`. Store file contents and recycle bin data outside the web root. The database holds accounts, sessions, one agent's details and token verifier, the file catalog with hashes and recycle bin markers, and the operation log.
-- **Web interface** — HTML, CSS and JavaScript in `web/`. Users manage files and the recycle bin. Administrators also manage users and the agent token. The interface delivered through Stage 2 is in Russian.
+- **Web interface** — HTML, CSS and JavaScript in `web/`. Users manage files and the recycle bin. Administrators also manage users and the agent token. The interface was Russian-only through Stage 2. Stage 2.1 added English and Armenian.
 - **Windows agent** — Python. Keep the GUI, HTTPS client and synchronization module in `agent/`. Persist the last confirmed state locally outside the exchange folder using relative paths, object types and SHA-256. Protect the token.
 - **Testing and startup** — pytest in `tests/`, Docker Compose and Nginx for Ubuntu 24.04 LTS. Only anonymized settings and synthetic test data may enter the repository.
 - **Localization from Stage 2.1** — one shared `locales/` directory for language resources. Keep translated text independent of application logic and API identifiers.
@@ -42,6 +42,8 @@ Provide a simple interface for connection settings, folder selection, synchroniz
 **Acceptance.** Files, including zero-length files, and nested directories synchronize in both directions. Hashes match. Changing the interval and startup settings works. Restarting, resolving a conflict or losing the folder does not cause data loss. See the [Stage 2 report](STAGE_2_REPORT.md) for the actual test scope, manual acceptance and final adjustments.
 
 ## Stage 2.1. Multilingual support
+
+**Accepted with one non-critical limitation.** All 95 automated tests passed. The author and architect confirmed that F5 and Refresh worked on manual retest. With the actual Russian keyboard layout, Ctrl+A/C/V/X still failed in the Windows agent. Shift+Insert worked for pasting. The author deferred further shortcut fixes until future interface work. See the [Stage 2.1 report](STAGE_2_1_REPORT.md) for the test scope and remaining uncertainties.
 
 1. Create shared UTF-8 resources `locales/en.json`, `locales/ru.json` and `locales/hy.json`. Use English as the base and fallback language. Define stable English message identifiers independent of display language.
 2. Move user-facing labels, messages, errors and log messages into the resources. Keep formatting parameters separate from translated text. Add language selection and persistence in the web interface and Windows agent. Display each language name in its own language. Keep file and directory names unchanged when switching languages.

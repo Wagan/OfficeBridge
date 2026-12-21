@@ -24,7 +24,8 @@ def upload(c, data=b"abc", name="Документ.txt", parent=0, replace=0, sha
 def test_tls_and_login(client, service):
     with pytest.raises(httpx.ConnectError):
         httpx.get(service[0], trust_env=False)
-    assert "Вход" in client.get("/").text
+    assert 'data-i18n="web.signin"' in client.get("/").text
+    assert "Вход" in client.get("/locales").json()["ru"]["messages"]["web.signin"]
     for asset in ("app.js", "style.css"):
         assert client.get("/web/" + asset).status_code == 200
     assert client.get("/api/state").status_code == 401

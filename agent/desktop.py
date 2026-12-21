@@ -2,6 +2,8 @@
 # Company: Magnetoring LLC (Armenia)
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
+from collections import deque
+from pathlib import Path
 import errno
 import json
 import queue
@@ -14,46 +16,84 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 import httpx
-if __package__:
-    from . import windows
-    from .office_sync import Agent, SyncError, atomic, origin, require
-else:
-    import windows
-    from office_sync import Agent, SyncError, atomic, origin, require
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+try:
+    from officebridge_i18n import PACKS, language, translate
+except SystemExit as exc:
+    if __name__ == "__main__":
+        messagebox.showerror("OfficeBridge", str(exc))
+    raise
+
+from agent import windows
+from agent.office_sync import Agent, Message, SyncError, atomic, origin, require
 
 
-def error_text(error):
+def error_message(error):
     if isinstance(error, SyncError):
-        return str(error)
+        return Message(error.args[0], {})
     if isinstance(error, httpx.HTTPStatusError):
         code = error.response.status_code
-        return {401: "Токен недействителен или отозван", 403: "Нет доступа",
-                409: "Изменение на сервере или конфликт имён", 413: "Превышен размер файла или квота",
-                429: "Сервер занят"}.get(code, f"Ошибка сервера HTTP {code}")
+        try:
+            body = error.response.json()
+            key = body.get("message_id")
+            if isinstance(key, str) and key.startswith("error.") and key in PACKS["en"]["messages"]:
+                return Message(key, {})
+        except (ValueError, AttributeError, httpx.ResponseNotRead):
+            pass
+        fallback = {
+            401: "agent.revoked", 403: "agent.denied",
+            409: "agent.changed", 413: "agent.quota",
+            429: "agent.busy",
+        }.get(code)
+        return Message(fallback, {}) if fallback else Message("agent.http", {"code": code})
     cause = error
     seen = set()
     while cause is not None and id(cause) not in seen:
         seen.add(id(cause))
         if isinstance(cause, ssl.SSLCertVerificationError):
-            return "Сертификат HTTPS не прошёл проверку. Проверьте адрес и доверие сертификату."
+            return Message("agent.tls", {})
         cause = cause.__cause__ or cause.__context__
     if isinstance(error, httpx.TimeoutException):
-        return "Истекло время ожидания ответа сервера."
+        return Message("agent.timeout", {})
     if isinstance(error, httpx.ConnectError):
-        return "Не удалось подключиться к серверу. Проверьте адрес, порт и запуск сервера."
+        return Message("agent.offline", {})
     if isinstance(error, httpx.HTTPError):
-        return "Связь с сервером прервалась во время обмена."
+        return Message("agent.broken", {})
     if isinstance(error, OSError):
+        if error.args and error.args[0] in ("windows.owner", "windows.length", "windows.home"):
+            return Message(error.args[0], {})
         if error.errno == errno.ENOSPC or getattr(error, "winerror", None) == 112:
-            return "На локальном диске недостаточно места."
+            return Message("agent.disk", {})
         if getattr(error, "winerror", None) in (32, 33):
-            return "Файл занят другой программой. Закройте его и дождитесь повторной сверки."
+            return Message("agent.locked", {})
         if isinstance(error, PermissionError):
-            return "Нет доступа к файлу или подпапке. Проверьте права на чтение и запись."
+            return Message("agent.permission", {})
         if isinstance(error, FileNotFoundError):
-            return "Файл или подпапка исчезли во время сверки."
-        return "Ошибка доступа к локальным данным. Проверьте диск и права на папку."
-    return "Проверьте настройки и состояние обмена (" + type(error).__name__ + ")"
+            return Message("agent.gone", {})
+        return Message("agent.io", {})
+    return Message("agent.unexpected", {"kind": type(error).__name__})
+
+
+def error_text(error, lang=None):
+    return error_message(error).render(lang)
+
+
+# Windows virtual keys stay the same when the layout changes the Tk keysym.
+SHORTCUTS = {ord("A"): "<<SelectAll>>", ord("C"): "<<Copy>>",
+             ord("V"): "<<Paste>>", ord("X"): "<<Cut>>"}
+
+
+def entry_shortcut(event):
+    command = SHORTCUTS.get(event.keycode)
+    # Leave Shift, Alt/AltGr and non-editable fields to the native bindings.
+    if not command or event.state & (0x01 | 0x08 | 0x20000):
+        return
+    if event.widget.instate(("!disabled", "!readonly")):
+        event.widget.event_generate(command)
+        return "break"
 
 
 class Window:
@@ -68,7 +108,14 @@ class Window:
         self.lost_connection = False
         self.closing = False
         self.config = {}
-        root.title("OfficeBridge · Агент")
+        if self.settings.exists():
+            self.config = json.loads(self.settings.read_text(encoding="utf-8"))
+        self.lang = language(self.config["language"]) if "language" in self.config else windows.preferred_language()
+        self.codes = list(PACKS)
+        self.labels = {}
+        self.history = deque(maxlen=500)
+        self.current = "agent.stopped"
+        self.last_time = "—"
         root.minsize(630, 510)
         root.geometry("730x610")
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -76,61 +123,105 @@ class Window:
         panel.pack(fill="both", expand=True)
         panel.columnconfigure(1, weight=1)
         panel.rowconfigure(11, weight=1)
-        ttk.Label(panel, text="OfficeBridge  /  Общая папка",
-                  font=("Segoe UI", 16, "bold")).grid(row=0, columnspan=3, sticky="w", pady=(0,12))
+        ttk.Label(panel, textvariable=self.label("agent.heading"),
+                  font=("Segoe UI", 16, "bold"), wraplength=410).grid(row=0, columnspan=2, sticky="w", pady=(0,12))
+        self.selector = ttk.Combobox(panel, state="readonly", width=13,
+                                     values=[p["meta"]["nativeName"] for p in PACKS.values()])
+        self.selector.grid(row=0, column=2, sticky="e", pady=(0,12))
+        self.selector.current(self.codes.index(self.lang))
+        self.selector.bind("<<ComboboxSelected>>", self.switch)
         self.inputs = {}
         self.controls = []
         for i, (key, title) in enumerate([
-            ("url", "Сервер HTTPS"), ("token", "Токен агента"), ("folder", "Локальная папка"),
-            ("cert", "Сертификат (необяз.)"), ("interval", "Интервал, секунд")], 1):
-            ttk.Label(panel, text=title).grid(row=i, column=0, sticky="w", pady=5, padx=(0,12))
+            ("url", "agent.url"), ("token", "agent.token"), ("folder", "agent.folder"),
+            ("cert", "agent.cert"), ("interval", "agent.interval")], 1):
+            ttk.Label(panel, textvariable=self.label(title)).grid(row=i, column=0, sticky="w", pady=5, padx=(0,12))
             entry = ttk.Entry(panel, show="●" if key == "token" else "")
+            entry.bind("<Control-KeyPress>", entry_shortcut)
             entry.grid(row=i, column=1, sticky="ew", pady=4)
             self.inputs[key] = entry
             self.controls.append(entry)
             if key in ("folder", "cert"):
-                b = ttk.Button(panel, text="Обзор…", command=lambda k=key: self.browse(k))
+                b = ttk.Button(panel, textvariable=self.label("agent.browse"), command=lambda k=key: self.browse(k))
                 b.grid(row=i, column=2, padx=(8,0))
                 self.controls.append(b)
 
         self.initial_auto = windows.autostart()
         self.auto = tk.BooleanVar(value=self.initial_auto)
-        cb = ttk.Checkbutton(panel, text="Запускать при входе в Windows", variable=self.auto)
+        cb = ttk.Checkbutton(panel, textvariable=self.label("agent.auto"), variable=self.auto)
         cb.grid(row=6, columnspan=3, sticky="w", pady=6)
         self.controls.append(cb)
         buttons = ttk.Frame(panel)
         buttons.grid(row=7, columnspan=3, sticky="ew", pady=7)
-        for label, fn in (("Сохранить", self.save), ("Запустить", self.start)):
-            b = ttk.Button(buttons, text=label, command=fn)
+        for label, fn in (("agent.save", self.save), ("agent.start", self.start)):
+            b = ttk.Button(buttons, textvariable=self.label(label), command=fn)
             b.pack(side="left", padx=(0,8))
             self.controls.append(b)
-        self.pause_button = ttk.Button(buttons, text="Пауза", command=self.pause, state="disabled")
+        self.pause_button = ttk.Button(buttons, textvariable=self.label("agent.pause"), command=self.pause, state="disabled")
         self.pause_button.pack(side="left")
-        self.status = tk.StringVar(value="Остановлено")
-        self.last = tk.StringVar(value="Последняя успешная сверка: —")
+        self.status = tk.StringVar()
+        self.last = tk.StringVar()
         ttk.Label(panel, textvariable=self.status, wraplength=575, foreground="#086c64").grid(
             row=8, columnspan=3, sticky="w", pady=4)
         ttk.Label(panel, textvariable=self.last).grid(row=9, columnspan=3, sticky="w")
-        ttk.Label(panel, text="Журнал операций", font=("Segoe UI",10,"bold")).grid(
+        ttk.Label(panel, textvariable=self.label("agent.journal"), font=("Segoe UI",10,"bold")).grid(
             row=10, columnspan=3, sticky="w", pady=(12,5))
         self.journal = ScrolledText(panel, height=8, state="disabled", wrap="word", font=("Segoe UI",10))
         self.journal.grid(row=11, columnspan=3, sticky="nsew")
-        if self.settings.exists():
-            self.config = json.loads(self.settings.read_text(encoding="utf-8"))
+        self.redraw()
         defaults = {"url":"https://localhost:8443", "interval":10}
         for key in ("url","folder","cert","interval"):
             self.inputs[key].insert(0, self.config.get(key, defaults.get(key, "")))
         if self.config.get("secret"):
-            self.event("Токен сохранён. Оставьте поле пустым, чтобы использовать его повторно.")
+            self.event("agent.saved_token")
         else:
-            self.event("Введите токен агента из настроек веб-интерфейса.")
+            self.event("agent.enter_token")
         self.root.after(150, self.poll)
-        if "--auto" in sys.argv and self.config and self.auto.get():
+        if "--auto" in sys.argv and self.config.get("secret") and self.auto.get():
             self.root.after(250, self.start)
+
+    def label(self, key):
+        if key not in self.labels:
+            self.labels[key] = tk.StringVar()
+        return self.labels[key]
+
+    def switch(self, event=None):
+        code = self.codes[self.selector.current()]
+        # Only the last saved profile participates, never the editable form.
+        updated = dict(self.config, language=code)
+        try:
+            atomic(self.settings, updated)
+        except OSError as exc:
+            self.selector.current(self.codes.index(self.lang))
+            messagebox.showerror(translate("agent.settings", self.lang), error_text(exc, self.lang))
+            return
+        self.config = updated
+        self.lang = code
+        self.redraw()
+
+    def redraw(self):
+        self.root.title(translate("agent.title", self.lang))
+        for key, var in self.labels.items():
+            var.set(translate(key, self.lang))
+        self.set_status(self.current)
+        self.last.set(translate("agent.last", self.lang, time=self.last_time))
+        self.journal.configure(state="normal")
+        self.journal.delete("1.0", "end")
+        for stamp, message in self.history:
+            self.journal.insert("end", stamp + message.render(self.lang) + "\n")
+        self.journal.see("end")
+        self.journal.configure(state="disabled")
+
+    def set_status(self, value):
+        self.current = value
+        if isinstance(value, Message):
+            self.status.set(translate("agent.retry", self.lang, reason=value.render(self.lang)))
+        else:
+            self.status.set(translate(value, self.lang))
 
     def browse(self, key):
         selected = (filedialog.askdirectory(mustexist=True) if key == "folder" else
-                    filedialog.askopenfilename(filetypes=[("Сертификат PEM", "*.crt *.pem")]))
+                    filedialog.askopenfilename(filetypes=[(translate("agent.pem", self.lang), "*.crt *.pem")]))
         if selected:
             self.inputs[key].delete(0, "end")
             self.inputs[key].insert(0, selected)
@@ -140,34 +231,35 @@ class Window:
             values = {k: entry.get().strip() for k,entry in self.inputs.items()}
             values["url"] = origin(values["url"])
             require(values["interval"].isdecimal() and 1 <= int(values["interval"]) <= 86400,
-                    "Интервал должен быть от 1 до 86400 секунд")
+                    "agent.seconds")
             values["interval"] = int(values["interval"])
             token = values.pop("token")
             if not token:
                 require(self.config.get("secret") and all(values[k] == self.config[k] for k in ("url","cert")),
-                        "Введите токен для этого адреса и сертификата")
+                        "agent.new_token")
                 try:
                     token = windows.decode(self.config["secret"], values["url"])
                 except (OSError, ValueError) as exc:
-                    raise SyncError("Не удалось прочитать сохранённый токен. Введите его заново.") from exc
+                    raise SyncError("agent.unreadable") from exc
             values["secret"] = windows.encode(token, values["url"])
             agent = Agent(values["url"], token, values["folder"], self.home/"state.json",
                           values["cert"], lambda text:self.events.put(("log",text)), self.stop.is_set)
             if values["folder"] != self.config.get("folder") or values["url"] != self.config.get("url"):
-                if not messagebox.askokcancel("Проверка папки",
-                        "Все файлы выбранной папки станут доступны пользователям сервера. "
-                        "Содержимое обеих сторон будет объединено.\n\n" + str(agent.root)):
+                if not messagebox.askokcancel(translate("agent.verify", self.lang),
+                        translate("agent.confirm", self.lang, path=agent.root)):
                     return None
+            if "language" in self.config:
+                values["language"] = self.config["language"]
             atomic(self.settings, values)
             self.config = values
             self.inputs["token"].delete(0,"end")
             if self.auto.get() != self.initial_auto:
                 windows.autostart(self.auto.get())
                 self.initial_auto = self.auto.get()
-            self.event("Настройки сохранены")
+            self.event("agent.saved")
             return agent
         except Exception as exc:
-            messagebox.showerror("Настройки",error_text(exc))
+            messagebox.showerror(translate("agent.settings", self.lang), error_text(exc, self.lang))
             return None
 
     def start(self):
@@ -185,19 +277,22 @@ class Window:
 
     def run(self, agent, interval):
         while not self.stop.is_set():
-            self.events.put(("status","Подключение и сверка…"))
+            self.events.put(("status","agent.connecting"))
             try:
                 agent.cycle()
                 self.events.put(("success", time.strftime("%d.%m.%Y %H:%M:%S")))
             except Exception as exc:
                 if not self.stop.is_set():
                     kind = "offline" if isinstance(exc, httpx.TransportError) else "error"
-                    self.events.put((kind, error_text(exc)))
+                    self.events.put((kind, error_message(exc)))
             self.stop.wait(interval)
 
-    def event(self,text):
+    def event(self, text):
+        message = text if isinstance(text, Message) else Message(text, {})
+        stamp = time.strftime("%H:%M:%S  ")
+        self.history.append((stamp, message))
         self.journal.configure(state="normal")
-        self.journal.insert("end", time.strftime("%H:%M:%S  ") + text + "\n")
+        self.journal.insert("end", stamp + message.render(self.lang) + "\n")
         self.journal.delete("1.0", "end-501lines")
         self.journal.see("end")
         self.journal.configure(state="disabled")
@@ -207,25 +302,25 @@ class Window:
             kind,text = self.events.get_nowait()
             if kind == "success":
                 if self.last_error:
-                    prefix = "Связь восстановлена." if self.lost_connection else "Ошибка устранена."
-                    self.event(prefix + " Синхронизация успешно возобновлена.")
+                    self.event("agent.recovered" if self.lost_connection else "agent.resolved")
                 self.last_error = None
                 self.lost_connection = False
-                self.last.set("Последняя успешная сверка: " + text)
-                self.status.set("На связи · Синхронизировано")
+                self.last_time = text
+                self.last.set(translate("agent.last", self.lang, time=text))
+                self.set_status("agent.online")
             elif kind == "status":
-                self.status.set(text)
+                self.set_status(text)
             elif kind in ("error", "offline"):
                 self.lost_connection |= kind == "offline"
                 if self.last_error != text:
                     self.event(text)
                 self.last_error = text
-                self.status.set(text + " · Повтор автоматически")
+                self.set_status(text)
             else:
                 self.event(text)
         if self.worker and not self.worker.is_alive():
             self.worker = None
-            self.status.set("Приостановлено")
+            self.set_status("agent.paused")
             for widget in self.controls:
                 widget.configure(state="normal")
         if self.closing and not self.worker:
@@ -235,7 +330,7 @@ class Window:
 
     def pause(self):
         self.stop.set()
-        self.status.set("Завершение текущей операции…")
+        self.set_status("agent.finishing")
         self.pause_button.configure(state="disabled")
 
     def close(self):
@@ -250,7 +345,8 @@ def main():
         lock = windows.lock(home)
         Window(root, home)
     except Exception as exc:
-        messagebox.showerror("OfficeBridge", "Проверьте, не запущен ли уже агент.\n" + error_text(exc))
+        lang = windows.preferred_language()
+        messagebox.showerror("OfficeBridge", translate("agent.startup", lang, reason=error_text(exc, lang)))
         root.destroy()
         return
     try:

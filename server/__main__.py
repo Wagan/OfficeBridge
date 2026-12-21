@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import HTTPException
 
+from officebridge_i18n import translate
 from . import store
 from .app import application, MIB
 
@@ -49,14 +50,14 @@ def main():
     quota = int(os.getenv("OFFICEBRIDGE_QUOTA_MB", "512")) * MIB
     maximum = int(os.getenv("OFFICEBRIDGE_FILE_MB", "32")) * MIB
     if not (1 <= port <= 65535 and quota > 0 and 0 < maximum <= 128*MIB):
-        raise SystemExit("Проверьте порт, квоту и размер файла (1–128 МиБ).")
+        raise SystemExit(translate("server.limits"))
     if store.init(path):
-        print("Первый запуск. Создайте администратора. Пароль при вводе не отображается.")
+        print(translate("server.setup"))
         while True:
-            login = input("Логин: ").strip()
-            password = getpass.getpass("Пароль (12–128 символов): ")
-            if password != getpass.getpass("Повторите пароль: "):
-                print("Пароли не совпадают.")
+            login = input(translate("server.login")).strip()
+            password = getpass.getpass(translate("server.password"))
+            if password != getpass.getpass(translate("server.repeat")):
+                print(translate("server.mismatch"))
                 continue
             try:
                 with store.transaction(path) as db:
@@ -64,18 +65,18 @@ def main():
                         store.add_user(db, login, password, True)
                 break
             except HTTPException as error:
-                print(error.detail)
+                print(translate(error.detail))
         del password
     cert, key = certificate(directory)
-    print(f"Локальный сертификат: {cert.resolve()}")
-    print(f"SHA-256 файла: {hashlib.sha256(cert.read_bytes()).hexdigest()}")
-    print(f"Адрес: https://localhost:{port}   Остановка: Ctrl+C", flush=True)
-    # На Windows Proactor вызывает shutdown() даже после сброса TCP клиентом.
+    print(translate("server.certificate", path=cert.resolve()))
+    print(translate("server.hash", digest=hashlib.sha256(cert.read_bytes()).hexdigest()))
+    print(translate("server.address", port=port), flush=True)
+    # Proactor calls shutdown() even after the client resets TCP.
     loop = "asyncio:SelectorEventLoop" if os.name == "nt" else "auto"
     uvicorn.run(application(path, quota, maximum), host="127.0.0.1", port=port, loop=loop,
                 ssl_certfile=str(cert), ssl_keyfile=str(key), access_log=False,
                 proxy_headers=False, ws="none", log_level="warning")
-    print("Сервер OfficeBridge остановлен.", flush=True)
+    print(translate("server.stopped"), flush=True)
 
 
 if __name__ == "__main__":

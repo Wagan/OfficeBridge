@@ -176,7 +176,8 @@ def test_no_unsafe_deletion(pair,damage,monkeypatch):
         with pytest.raises((OSError,SyncError)) as error:
             a.cycle()
         if damage == "root":
-            assert "Локальная папка недоступна" in str(error.value)
+            from agent.desktop import error_text
+            assert "Локальная папка недоступна" in error_text(error.value, "ru")
     assert "keep" in entries(c)
 
 
@@ -185,7 +186,7 @@ def test_wrong_tls_and_revocation(pair):
     a,c = pair
     with pytest.raises(httpx.ConnectError) as failed:
         Agent(a.url,a.token,a.root,a.state).cycle()
-    assert "Сертификат HTTPS" in error_text(failed.value)
+    assert "Сертификат HTTPS" in error_text(failed.value, "ru")
     change(c,"revoke")
     with pytest.raises(httpx.HTTPStatusError) as err:
         a.cycle()
@@ -333,7 +334,7 @@ def test_stream_retry(large_service,tmp_path,monkeypatch):
             for _ in range(12):
                 file.write(os.urandom(sync.BLOCK))
         expected = sync.fingerprint(path)
-        # Разрыв реального HTTPS-запроса после передачи первого блока.
+        # Interrupt a real HTTPS request after the first block.
         source = httpx.Client.send
         def fail(client,req,**kw):
             if req.url.path == "/api/upload":
@@ -388,8 +389,8 @@ def test_window_loop(pair,service,monkeypatch):
     monkeypatch.setattr(desktop.messagebox,"showerror",lambda *args:errors.append(args[0]))
     root = desktop.tk.Tk()
     root.withdraw()
-    # Начальный профиль, подготовленный start_test_agent.bat, не содержит secret.
-    (home/"settings.json").write_text(json.dumps(dict(url=a.url,folder=str(a.root),
+    # The initial test launcher profile has no secret.
+    (home/"settings.json").write_text(json.dumps(dict(language="ru",url=a.url,folder=str(a.root),
         cert=str(service[3].parent/"localhost.crt"),interval=10)),encoding="utf-8")
     ui = desktop.Window(root,home)
     def wait(predicate):
@@ -427,6 +428,16 @@ def test_window_loop(pair,service,monkeypatch):
         cfg = (home/"settings.json").read_text(encoding="utf-8")
         assert a.token not in cfg
         assert windows.decode(json.loads(cfg)["secret"],a.url) == a.token
+        # Exercise the live worker between successful cycles without changing its schedule.
+        worker = ui.worker
+        settings = json.loads(cfg)
+        state_bytes = a.state.read_bytes()
+        for code in ("hy", "en", "ru"):
+            ui.selector.current(ui.codes.index(code))
+            ui.switch()
+            assert ui.worker is worker and worker.is_alive() and not ui.stop.is_set()
+            assert json.loads((home/"settings.json").read_bytes()) == dict(settings, language=code)
+            assert a.state.read_bytes() == state_bytes
         ui.pause()
         wait(lambda: ui.worker is None)
         assert "Приостановлено" in ui.status.get()

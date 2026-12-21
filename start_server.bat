@@ -8,13 +8,13 @@ cd /d "%~dp0"
 chcp 65001 >nul
 set PYTHONUTF8=1
 if not exist ".venv\Scripts\python.exe" (
-    echo Создайте .venv по инструкции в README.md
+    echo Prepare .venv as described in README.md
     pause
     exit /b 1
 )
 ".venv\Scripts\python.exe" -m server
 if errorlevel 1 (
-    echo Проверьте настройки и зависимости по README.md
+    ".venv\Scripts\python.exe" officebridge_i18n.py --message launch.server
     pause
     exit /b 1
 )

@@ -2,7 +2,7 @@
 # Company: Magnetoring LLC (Armenia)
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
-"""Проверка настоящего события CTRL_C_EVENT в отдельной консоли Windows."""
+"""Send a real CTRL_C_EVENT in an isolated Windows console."""
 import asyncio
 import ctypes
 import os
@@ -17,7 +17,8 @@ import pytest
 
 
 def controller():
-    # Только в собственной консоли, без присоединения к окну пользователя.
+    os.environ["OFFICEBRIDGE_LANG"] = "ru"
+    # Do not attach to the user console.
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     ids = (ctypes.c_ulong * 32)()
     count = kernel.GetConsoleProcessList(ids, len(ids))
@@ -34,7 +35,7 @@ def controller():
                 except OSError:
                     time.sleep(.04)
             else:
-                raise AssertionError("Сервер не запустился")
+                raise AssertionError("Server did not start")
             signal.signal(signal.SIGINT, signal.SIG_IGN)
             assert kernel.GenerateConsoleCtrlEvent(signal.CTRL_C_EVENT, 0)
             output, _ = child.communicate(timeout=10)
@@ -91,7 +92,7 @@ def test_reset_during_socket_shutdown():
                     await asyncio.sleep(.05)
         return errors
 
-    # Модель конкретного отказа shutdown(), без изменения обработчиков сервера.
+    # Simulate this shutdown failure without changing the server handlers.
     proactor = asyncio.run(simulate(), loop_factory=asyncio.ProactorEventLoop)
     assert len(proactor) == 1 and proactor[0]["exception"].winerror == 10054
     assert "_call_connection_lost" in proactor[0]["message"]
