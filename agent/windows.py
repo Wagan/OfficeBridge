@@ -64,6 +64,8 @@ VALUE = "OfficeBridgeAgent"
 
 
 def command():
+    if getattr(sys, "frozen", False):
+        return subprocess.list2cmdline([sys.executable, "--auto"])
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     script = Path(__file__).with_name("desktop.py").resolve()
     return subprocess.list2cmdline([str(pythonw), str(script), "--auto"])

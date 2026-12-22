@@ -67,6 +67,8 @@ Test denial of unauthenticated access, revocation, invalid certificates, unsafe 
 
 ## Stage 3.1. Builds, installation and updates
 
+**In progress.** Agent 0.1.0 passed initial installation on a separate Windows 11 computer. The [packaging report](STAGE_3_1_REPORT.md) records both Server 0.1.0 candidates and 211 passing tests. The Ubuntu VPS trial demonstrated [updates and rollback](VPS_UPDATE_REPORT.md) with explicit selection of the earlier image. Authenticated `GET /api/compatibility` is implemented. Complete native rollback selection, installed-agent exchange, compatibility enforcement, update, uninstall, reinstall, rollback, actual startup at sign-in, artifact signing and verification of authenticity and rejection of untrusted packages.
+
 1. Separate development and operating environments. Package the Windows agent as a standalone application with an installer. Prefer PyInstaller and Inno Setup. Installation and use must require no Python, Git or Codex on the user's PC.
 2. Build Docker images for the server and provide installation and update scripts with instructions. Store user data and settings separately from installed software.
 3. Version the server and agent independently. Document supported API combinations and check compatibility before switching versions. Prepare stable releases for distribution through GitHub Releases.
@@ -77,9 +79,18 @@ Test denial of unauthenticated access, revocation, invalid certificates, unsafe 
 
 ## Stage 4. VPS deployment and practical trials
 
-After Stage 3 acceptance, review compatibility with existing services, backups and rollback with the author. Complete Stage 3.1 and obtain its acceptance before deployment. Obtain separate authorization to access the VPS and deploy. Check resources, ports, VPNs and routing and prepare a backup before making changes. Deploy the server with Docker Compose and Nginx over HTTPS within the scope of the authorization.
+**Partially exercised under separate authorization.** The [restricted deployment](VPS_HTTPS_REPORT.md) verified Docker Compose, Nginx, external HTTPS, a Let's Encrypt renewal dry run and IP filtering. The Chrome 403 was expected when its VPN changed the source address. The owner confirmed the cause. The access policy remains unchanged.
+
+A 64 MiB Internet round trip and a 128 MiB download passed. The 90-second server upload deadline prevented a 128 MiB upload on the tested connection. Review server, browser and Windows agent timeouts and repeat the boundary, interruption and recovery trials. Retain the per-file limit. Complete Stage 3.1 and obtain approval before broader deployment. Recheck service coexistence, recovery access, capacity, backups and rollback before any change.
 
 **Acceptance.** An office PC and a browser on different networks exchange files successfully. Verify integrity, recovery from disconnection, conflicts, the recycle bin, logs, quotas and access revocation. Existing services and networking remain operational. The author confirms the practical trial results.
+
+## Maintenance releases after v0.1
+
+- **v0.1.1** will cover storage management, management of the server and local recycle bins, warnings as storage approaches its quota and practical upgrade trials. These trials extend the installation, update and rollback checks required for v0.1.
+- **v0.1.2** will cover new version discovery and a simpler operator-controlled update process. Keep authenticity, compatibility, backup and rollback safeguards in place.
+
+These are roadmap items. The current v0.1 workflow remains manual.
 
 ## Stage 5. v0.2 — remote PDF printing
 

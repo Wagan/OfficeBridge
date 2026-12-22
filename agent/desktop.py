@@ -17,7 +17,7 @@ from tkinter.scrolledtext import ScrolledText
 
 import httpx
 
-if not __package__:
+if not __package__ and not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 try:
@@ -29,6 +29,9 @@ except SystemExit as exc:
 
 from agent import windows
 from agent.office_sync import Agent, Message, SyncError, atomic, origin, require
+
+RESOURCES = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
+VERSION = json.loads((RESOURCES / "packaging/release/components.json").read_bytes())["agent"]["version"]
 
 
 def error_message(error):
@@ -200,7 +203,7 @@ class Window:
         self.redraw()
 
     def redraw(self):
-        self.root.title(translate("agent.title", self.lang))
+        self.root.title(f'{translate("agent.title", self.lang)} {VERSION}')
         for key, var in self.labels.items():
             var.set(translate(key, self.lang))
         self.set_status(self.current)

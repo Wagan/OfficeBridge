@@ -21,6 +21,7 @@ from . import objects, store
 from .store import check, digest, entry, log, transaction
 
 WEB = Path(__file__).resolve().parents[1] / "web"
+COMPONENT = json.loads((WEB.parent / "packaging/release/components.json").read_bytes())["server"]
 COOKIE = "__Host-officebridge"
 MIB = 1024**2
 
@@ -143,6 +144,13 @@ def application(path, quota=512*MIB, max_file=32*MIB):
     @app.exception_handler(HTTPException)
     async def application_error(request, exc):
         return problem(exc.detail, exc.status_code)
+
+    @app.get("/api/compatibility")
+    async def compatibility(request: Request):
+        with transaction(path) as db:
+            identity(db, request, agent=True)
+        return {"server_version": COMPONENT["version"], "api_min": COMPONENT["api_min"],
+                "api_max": COMPONENT["api_max"], "schema_version": 1}
 
     @app.get("/locales")
     async def locales():

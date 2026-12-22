@@ -1,0 +1,37 @@
+# Author: Vagan Sarukhanov
+# Company: Magnetoring LLC (Armenia)
+# Email: vagan@magnetoring.am
+# Date: 21.12.2026
+name: officebridge
+services:
+  server:
+    image: officebridge-server:0.1.0-rc2
+    platform: linux/amd64
+    pull_policy: never
+    network_mode: host
+    user: "10001:10001"
+    restart: unless-stopped
+    stop_grace_period: 110s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    environment:
+      OFFICEBRIDGE_DATA: /data
+      OFFICEBRIDGE_INSTANCE: ${OFFICEBRIDGE_INSTANCE:?set an installation ID}
+      OFFICEBRIDGE_PORT: ${OFFICEBRIDGE_PORT:?set the loopback port}
+      OFFICEBRIDGE_QUOTA_MB: ${OFFICEBRIDGE_QUOTA_MB:?set storage quota}
+      OFFICEBRIDGE_FILE_MB: ${OFFICEBRIDGE_FILE_MB:?set maximum file size}
+      OFFICEBRIDGE_LANG: ${OFFICEBRIDGE_LANG:-en}
+    volumes:
+      - type: bind
+        source: ${OB_DATA_DIR:?set the absolute data directory}
+        target: /data
+        bind:
+          create_host_path: false
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"

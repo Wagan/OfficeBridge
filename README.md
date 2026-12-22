@@ -14,7 +14,7 @@ One Windows agent and multiple browser users can securely exchange files in both
 
 **Planned features**
 
-Upcoming stages cover standalone distribution, VPS deployment and remote printing. PDF printing is scheduled for v0.2, followed by additional formats in v0.3 and direct Windows printing in v1.0, subject to feasibility.
+Stage 3.1 is in progress. Public deployment and remote printing remain planned. PDF printing is scheduled for v0.2, followed by additional formats in v0.3 and direct Windows printing in v1.0, subject to feasibility.
 
 ## Author
 
@@ -32,7 +32,7 @@ The agent initiates outbound HTTPS connections. There is no need to join local n
 
 ## Roadmap
 
-Stages 1, 1.1, 2, 2.1 and 3 have been accepted. Stage 3.1 and later stages are planned.
+Stages 1, 1.1, 2, 2.1 and 3 have been accepted. Stage 3.1 is in progress.
 
 | Version | Stage | Scope |
 |---|---|---|
@@ -63,7 +63,9 @@ The shared `locales/` directory contains automatically discovered UTF-8 JSON fil
 
 ### Distribution and updates
 
-The commands below are for development and local testing from source. Stage 3.1 will separate development from production use. The standalone Windows agent will have an installer and will require no installation of Python, Git or Codex. PyInstaller and Inno Setup are the preferred tools. The server will ship as Docker images with installation and update scripts and instructions.
+The commands below are for development and local testing from source. Stage 3.1 separates development from production use. The standalone Windows agent uses PyInstaller and Inno Setup and requires no separate Python, Git or Codex installation. The internal server candidate includes an image archive, Docker Compose and operating scripts. See the [Ubuntu lab guide](packaging/server/README.md) and [packaging report](docs/STAGE_3_1_REPORT.md). The Agent 0.1.0 installer and both Server 0.1.0 candidates are unsigned. The [Linux loopback trial](docs/VPS_OFFICEBRIDGE_REPORT.md) verified the server with a configurable 5 GiB quota and 128 MiB per file. [Server 0.1.0 rc2](docs/STAGE_3_1_REPORT.md#server-rc2) passed the [Ubuntu update and rollback trial](docs/VPS_UPDATE_REPORT.md) with explicit rollback target selection. The server implements authenticated `GET /api/compatibility`. Mandatory agent checks remain pending.
+
+The installer ran on a separate Windows 11 PC. All 211 automated tests passed. [Restricted HTTPS trials](docs/VPS_HTTPS_REPORT.md) confirmed IP filtering, certificate renewal simulation, a 64 MiB Internet round trip and a 128 MiB download. A 128 MiB Internet upload exceeded the 90-second server deadline. Stage 3.1 and Stage 4 acceptance remain open.
 
 Stable releases will be published through GitHub Releases. The server and agent will have independent versions with API compatibility checks. Updates may be started manually in v0.1. Packages must pass integrity and authenticity checks. Programs will be kept separate from files, settings, tokens, certificates and synchronization state so updates preserve them. Data migrations require a backup. Testing will cover clean installation, upgrades and safe rollback to a compatible previous version.
 

@@ -14,6 +14,7 @@ import secrets
 import shutil
 import ssl
 import stat
+import sys
 import tempfile
 import unicodedata
 from urllib.parse import quote, urlsplit
@@ -190,7 +191,8 @@ class Agent:
         self.root = self.root.resolve(strict=True)
         self.state = Path(state)
         home = self.state.parent.resolve()
-        project = Path(__file__).resolve().parents[1]
+        project = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
+                   else Path(__file__).resolve().parents[1])
         require(not home.is_relative_to(self.root) and not self.root.is_relative_to(home)
                 and not project.is_relative_to(self.root) and not self.root.is_relative_to(project),
                 "sync.separate")
