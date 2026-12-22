@@ -22,7 +22,7 @@ The [rc3 candidate](#server-rc3) replaced rc2 on the VPS. See the [deployment ch
 | Digest file | Same path with `.sha256` appended |
 | Unpacked executable | `dist\OfficeBridgeAgent\OfficeBridgeAgent.exe` |
 | Unpacked directory | 974 files, 28,749,378 logical bytes |
-| Trust | **Unsigned internal candidate. No public distribution.** Windows reports `NotSigned`. No release key, test key, signed manifest, Git tag or GitHub Release was created. |
+| Trust | **Unsigned at initial build.** Windows reports `NotSigned`. No release key, test key, signed manifest, Git tag or GitHub Release was created during the build. |
 
 The hash identifies this build and detects accidental changes. It does not authenticate its origin. Use an independently communicated expected digest for internal acceptance. An independently trusted key and verified RSA-3072 manifest remain mandatory for release. No commercial Authenticode certificate was acquired.
 
@@ -248,4 +248,25 @@ The owner and architect accepted the rc3 deployment and the start of pilot opera
 | `OfficeBridge-Server-0.1.0-rc3-linux-amd64.tar.gz` | `002ecd21d8b1dc3d70faa87b6b8c95222eea2cf2e80fc5c7eab3fad43270e07c` |
 | `OfficeBridge-Agent-0.1.0-win-x64-Setup.exe` | `c2f81c44e01a1e12ef71a7aaa33de247ae562d6e1bd9835e5a55c39c4a376f54` |
 
-Both packages remain unsigned internal candidates. Stable publication requires the signed manifest, independent verification of the trusted key and completion of the outstanding Stage 3.1 and Stage 4 acceptance checks, including Windows lifecycle and actual startup at sign-in.
+At pilot entry both packages were unsigned internal candidates. Stable publication requires the signed manifest, independent verification of the trusted key and completion of the outstanding Stage 3.1 and Stage 4 acceptance checks, including Windows lifecycle and actual startup at sign-in.
+
+## Pre-release source references
+
+[Server 0.1.0 RC3](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.1.0-rc3) · [Agent 0.1.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.1.0-rc1)
+
+Both GitHub releases are marked as pre-releases. Each has eight assets. GitHub asset digests matched the local package, SHA-256 file, manifest, detached signature, public certificate, certificate fingerprint file, public key and installation guide. All 16 files were also downloaded over HTTPS without authentication and matched the local SHA-256 digests. Both remote tags resolved to the commits below.
+
+| Pre-release tag | Source reference | Evidence |
+| --- | --- | --- |
+| `server-v0.1.0-rc3` | [66d1c736e1668ee8c7b7bf2aeead6c567be2e9b6](https://github.com/Wagan/OfficeBridge/tree/66d1c736e1668ee8c7b7bf2aeead6c567be2e9b6) | All 16 first-party and license files in the application layer and the packaged deployment files matched the Git blobs. The archive and internal checksums matched. |
+| `agent-v0.1.0-rc1` | [254272cfc07952295be0f07fe8ed06b3c150e4a4](https://github.com/Wagan/OfficeBridge/tree/254272cfc07952295be0f07fe8ed06b3c150e4a4) | The installer digest matched the accepted build. The retained frozen catalogs and component metadata matched this revision. RC1 is a release label for the unchanged Agent 0.1.0 installer. It has no Authenticode signature. |
+
+These commits record the corresponding source after assembly. The agent mapping uses build records and retained resources. No independent binary reproduction was performed for this review. The later rc3 source adds two server-only translation keys absent from the installer. Both packages target API generation 1. Stable acceptance remains open.
+
+### Manifest signing
+
+The owner approved signing on the existing Windows workstation. The permanent RSA-3072 key is stored outside the repository as encrypted PKCS#8 with AES-256-CBC and 600,000 PBKDF2 iterations. The owner supplies the passphrase in a local masked dialog. The signing process used the encrypted file after reopening it. External backup is the owner's responsibility and has not been verified.
+
+The **OfficeBridge.cer** SHA-256 fingerprint is `9b96a3d9108a298009c777cf41711e77bda215d68f12ec4b00d17af547b0a3e1`. Confirm this fingerprint through a separate trusted channel before first use. The DER certificate is a public key container. Never install it as a trusted root. The public PEM carries the same key.
+
+Each distribution retains its original bytes. The RSA PKCS#1 v1.5 signature authenticates the exact UTF-8 manifest with SHA-256. Windows PowerShell/.NET and OpenSSL 3.5.8 on Windows verified both signatures. The .NET verifier also rejected altered manifests. Native Ubuntu verification remains outstanding. The agent installer has **no Authenticode signature**. No functional tests were repeated. Neither pre-release represents stable acceptance.
