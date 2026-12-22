@@ -2,11 +2,11 @@
 
 21.12.2026 · [Technical plan](STAGE_3_1_PLAN.md) · Source baseline `838b0cfe2927b0e02b6f4f2bdeb8386a74aeda90` with the Step 2 and Step 4 changes recorded below.
 
-**Stage 3.1 remains open.** The architect accepted the restricted Ubuntu deployment, server update and rollback, Nginx and [external HTTPS results](VPS_HTTPS_REPORT.md) within the tested scope. Agent 0.1.0 passed initial installation on a second Windows PC. Both server candidates were built and all 211 automated tests passed. These are historical results from the accepted trial.
+**[Pilot operation](#pilot-operation) has started. Stable release acceptance remains open.** The architect accepted the restricted Ubuntu deployment, server update and rollback, Nginx and [external HTTPS results](VPS_HTTPS_REPORT.md) within the tested scope. Agent 0.1.0 passed initial installation on a second Windows PC. The original and rc2 server candidates were built and all 211 automated tests passed. These are historical results from the accepted trial.
 
-The 90-second upload deadline remains a blocker for 128 MiB Internet uploads on slower links. Review browser and installed-agent timeouts alongside the server deadline. Complete native rollback target selection, installed-agent exchange, Windows lifecycle and sign-in checks, signing and authenticity verification, then finish the [Stage 3.1 and Stage 4 acceptance criteria](DEVELOPMENT_PLAN.md). No timeout or access policy change was part of this checkpoint.
+The [rc3 candidate](#server-rc3) replaced rc2 on the VPS. See the [deployment check](#rc3-deployment) for the Internet transfer result. Complete native rollback target selection, remaining installed-agent transfer and recovery checks, Windows lifecycle and sign-in checks, signing and authenticity verification, then finish the [Stage 3.1 and Stage 4 acceptance criteria](DEVELOPMENT_PLAN.md). No timeout or access policy change was part of this checkpoint.
 
-**Build records.** See [server rc2](#server-rc2), the [original candidate](#step-4--server-candidate) and the [Linux trial plan](STAGE_3_1_PLAN.md#rc2-linux-trial).
+**Build records.** See [server rc3](#server-rc3), [server rc2](#server-rc2), the [original candidate](#step-4--server-candidate) and the [Linux trial plan](STAGE_3_1_PLAN.md#rc2-linux-trial).
 
 - Author: Vagan Sarukhanov
 - Company: Magnetoring LLC (Armenia)
@@ -32,7 +32,7 @@ The hash identifies this build and detects accidental changes. It does not authe
 
 The author and architect accepted the Windows agent build and initial installation on a separate physical PC running Windows 11. The installer’s SHA-256 after transfer matched the full digest recorded above. Installation completed successfully and created a desktop shortcut. The installed application launched successfully and displayed version 0.1.0 correctly. The author checked English, Russian and Armenian. Startup at sign-in was off by default.
 
-**Outstanding acceptance.** Synchronization with the installed agent, updating, uninstalling and actual automatic launch at Windows sign-in have not been tested. Reinstallation, rollback and the remaining lifecycle checks are also pending. The default setting alone does not demonstrate startup behavior. The author prioritized server distribution preparation next, followed by the remaining installed-agent trials. All [mandatory criteria](STAGE_3_1_PLAN.md#6-implementation-order-and-acceptance) remain in force. Stage 3.1 is still open.
+**At initial installation.** Synchronization with the installed agent, updating, uninstalling and actual automatic launch at Windows sign-in have not been tested. Reinstallation, rollback and the remaining lifecycle checks are also pending. The default setting alone does not demonstrate startup behavior. The author prioritized server distribution preparation next, followed by the remaining installed-agent trials. All [mandatory criteria](STAGE_3_1_PLAN.md#6-implementation-order-and-acceptance) remain in force. Stage 3.1 is still open.
 
 ## Inputs and changes
 
@@ -131,7 +131,7 @@ All 11 internal checksums per bundle, both image descriptor chains and all five 
 
 ## Step 4 — Server candidate
 
-**Original unsigned artifact at build time.** The subsequent restricted Linux trial was accepted. See [rc2](#server-rc2) for the current build. No registered WSL distribution, local Docker engine, Docker or Podman CLI or usable isolated Linux VM was found. The Windows WSL launcher alone does not provide a test environment. No system component was installed. No live server, prior store, VPS or Windows installer was used for the server build. The Windows installer digest was checked separately.
+**Original unsigned artifact at build time.** The subsequent restricted Linux trial was accepted. See [rc2](#server-rc2) for the previous build and [rc3](#server-rc3) for the deployed candidate. No registered WSL distribution, local Docker engine, Docker or Podman CLI or usable isolated Linux VM was found. The Windows WSL launcher alone does not provide a test environment. No system component was installed. No live server, prior store, VPS or Windows installer was used for the server build. The Windows installer digest was checked separately.
 
 | Item | Result |
 |---|---|
@@ -194,3 +194,58 @@ $existing = Get-ChildItem tests\test_*.py -Exclude test_server_package.py,test_s
 Provide a separate disposable Ubuntu 24.04 LTS amd64 VM with a snapshot, 2 or more vCPUs, preferably 4 GiB RAM and 50 GiB free for synthetic trials. Use preapproved local Docker Engine, Compose v2 and host Nginx on a private test network. Do not join the production VPN. Rehearse a competing virtual host and synthetic WireGuard traffic. Compare listeners, routing, firewall rules and service availability before and after the trial.
 
 Run the independent Dockerfile build in a clean environment and verify archive import, Compose rendering, non-root isolation, storage permissions, interactive initialization, restart, backup and full restore, service removal, verified proxy TLS and 128 MiB transfer on Linux. Keep upgrade and rollback trials, release signature verification, the installed-agent exchange and real Windows sign-in acceptance open. The Windows proxy trial does not substitute for Linux execution.
+
+## Server rc3
+
+22.12.2026 · Local unsigned candidate. The owner confirmed access from a second external IP after the earlier Nginx restriction was lifted. No VPS, proxy or firewall changes were made for rc3.
+
+| Artifact | Value |
+| --- | --- |
+| Archive | `dist/release/OfficeBridge-Server-0.1.0-rc3-linux-amd64.tar.gz` (53,334,821 bytes) |
+| SHA-256 | `002ecd21d8b1dc3d70faa87b6b8c95222eea2cf2e80fc5c7eab3fad43270e07c` |
+| Image tag | `officebridge-server:0.1.0-rc3` |
+| image.tar SHA-256 | `22ead946321608edb9a2031582e2cb33ca1c63d0c1915cc1e71be0e868122ae0` |
+| Manifest SHA-256 | `b7c857e1d9ecd5458849422623c55bfd036a603f7269a0633bf32361020e7072` |
+| Configuration SHA-256 | `abae5b07cf841c50742e8406db467949083b89ff631f956085f3a281e659ca89` |
+
+Two final runs of `python -I -B packaging/server/build.py` with separate output directories produced byte-identical archives and SHA-256 sidecars. The original, rc2 and Windows installer hashes still match the accepted records. The operational profile remains 5 GiB, 128 MiB per file, API generation 1 and schema 1. Storage, synchronization and authorization algorithms are unchanged.
+
+### Upload behavior
+
+- In external `server.env`, `OFFICEBRIDGE_UPLOAD_TIMEOUT=600` limits the entire file body and `OFFICEBRIDGE_UPLOAD_IDLE_TIMEOUT=60` limits the wait for the first or next nonempty block. Omitted settings use these defaults. Both take positive decimal seconds of up to nine digits. Apply by recreating the service after approval. Keep the prior environment for rollback because older management tools reject unknown settings.
+- The [monotonic asyncio deadline](https://docs.python.org/3.12/library/asyncio-task.html#asyncio.timeout_at) follows the earlier limit. Progress never extends the total budget. Expiry returns HTTP 408 with `error.upload_timeout` and the existing error envelope. Pending data and markers are cleaned up and the upload slot is released. Size and SHA-256 verification still precede publication. Small JSON requests retain their separate 90-second limit.
+- The Nginx template streams both directions. Its 100-second [client body](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_body_timeout) and [proxy I/O](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_send_timeout) intervals exceed the 60-second idle limit. Review these intervals if increasing inactivity tolerance.
+- The web client uses fetch without an application deadline and resolves the new message in English, Russian and Armenian. Agent 0.1.0 streams with [HTTPX timeouts](https://www.python-httpx.org/advanced/timeouts/) of 30 seconds per I/O operation. A stalled write or response can time out earlier. Its frozen catalogs predate this message and display the generic HTTP 408 fallback. No agent rebuild is needed for progressing transfers. A dedicated message in the installed binary would require an approved rebuild.
+
+### Local verification
+
+The first regression run detected an encoding error in the rename audit separator. The affected Unicode strings were restored before the final two builds. The preliminary archive was excluded from release output.
+
+- Final run on Windows with Python 3.12.10: **217 passed in 455.93 seconds**, no skips (211 existing scenarios plus four deadline cases, configuration validation and rc3 archive verification). Command: `python -B -m pytest -q -p no:cacheprovider --tb=short -ra tests --durations=6` with `OFFICEBRIDGE_CHECK_PACKAGE=1`, `OB_CHECK_SERVER_PACKAGE=1`, `OB_TEST_NGINX` pointing to portable Nginx 1.30.9 and `OB_SLOW_UPLOAD=1`. The archive checks cover both prior candidates, rc3, the image layers and packaged sources.
+- Synthetic HTTPS transfers used shortened 3-second total and 1-second idle deadlines for first-byte silence, interrupted progress, continuous progress past the total deadline and a successful transfer longer than the idle interval. Failures preserved revision, usage and entries, left no pending uploads and allowed retry. The TCP reset regression also passed. The full 600-second wait was not timed.
+- The paced 128 MiB loopback test exceeded 100 seconds through Nginx with certificate verification on both hops, a 30-second HTTPX operation timeout and matching SHA-256 after download. The first timed run recorded 105.063 seconds up and 3.406 seconds down. The final suite repeated the duration, hash and 128 MiB plus one byte rejection checks. A separate default-idle check through Nginx returned HTTP 408 and `error.upload_timeout` at 60.015 seconds, with unchanged revision and no partial file or marker.
+- `python -I -B officebridge_i18n.py --check` passed for 258 keys in each of three languages. The two new messages cover upload expiry and invalid timeout settings. No manual linguistic review was performed.
+- At local build time, Linux deployment was pending. The subsequent pilot covered initial synchronization. Client-specific boundary and retry checks remain open.
+
+### rc3 deployment
+
+22.12.2026 · The transferred archive matched the rc3 SHA-256 above. The manager verified internal checksums, storage capacity, Compose target, image identity and schema compatibility. The rc2 manager stopped the service and verified a locked data and configuration snapshot before the environment changed. The rc3 update manager created a second verified snapshot with the new settings, loaded the image locally and started the service. Both snapshots, the rc2 archive, release directory and image remain available. For a controlled return, preserve newer writes, restore the original environment without the new keys and select the rc2 release directory and its manager explicitly. No rollback was exercised this time.
+
+Before the test upload, the entire live data manifest matched the first snapshot byte for byte, including SQLite, objects and TLS material. Integrity, foreign keys, object hashes and configuration checks passed. The running non-root container reported the 600-second total and 60-second inactivity settings. External HTTPS login worked before and after the switch. Anonymous state requests returned 401. The authenticated API retained Server 0.1.0, API generation 1, schema 1, 5 GiB quota and 128 MiB file limit.
+
+Nginx configuration validation passed. The live proxy retains 100-second body and upstream I/O intervals, unbuffered streaming, a 128 MiB body limit and upstream TLS verification. The backend remains loopback-only. Nginx, Docker, SSH, WireGuard and Zabbix were active. No access restriction or network change was applied.
+
+A Windows HTTPX client using verified public HTTPS uploaded exactly one synthetic 134,217,728-byte file in **112.515 seconds** (HTTP 200), exceeding the old 90-second limit. Download took **112.453 seconds**. Source, upload response, stored metadata and downloaded bytes matched SHA-256 `a09b54f8713be921f2b27d1b48e1da48fde4ac82f5c4f03329b122b1133b2c20`. Post-upload database and object checks passed. Existing objects remained unchanged. Logout returned 200. The test file remains in the share and counts toward quota. The unsigned rc3 candidate remains running. This was an API transfer, before the installed-agent pilot began.
+
+### Pilot operation
+
+The owner and architect accepted the rc3 deployment and the start of pilot operation. The installed Windows Agent 0.1.0 connected to the live server and completed the initial synchronization of a real office folder containing approximately 1.1 GiB. The first user began pilot use. The project is collecting user reports and feature requests. The separate 128 MiB Internet round trip above used the API client.
+
+**Publication review.** SHA-256 was recalculated for the two existing artifacts and matched both the recorded digests and the corresponding checksum files. Neither package was rebuilt. No tests were repeated.
+
+| Internal candidate | Verified SHA-256 |
+| --- | --- |
+| `OfficeBridge-Server-0.1.0-rc3-linux-amd64.tar.gz` | `002ecd21d8b1dc3d70faa87b6b8c95222eea2cf2e80fc5c7eab3fad43270e07c` |
+| `OfficeBridge-Agent-0.1.0-win-x64-Setup.exe` | `c2f81c44e01a1e12ef71a7aaa33de247ae562d6e1bd9835e5a55c39c4a376f54` |
+
+Both packages remain unsigned internal candidates. Stable publication requires the signed manifest, independent verification of the trusted key and completion of the outstanding Stage 3.1 and Stage 4 acceptance checks, including Windows lifecycle and actual startup at sign-in.

@@ -335,17 +335,20 @@ def test_transition(tmp_path, monkeypatch, case, action):
 
 
 @pytest.mark.skipif(os.getenv("OB_CHECK_SERVER_PACKAGE") != "1", reason="Build the server archive first")
-@pytest.mark.parametrize("suffix", ["", "-rc2"])
+@pytest.mark.parametrize("suffix", ["", "-rc2", "-rc3"])
 def test_image(tmp_path, monkeypatch, suffix):
     base = f"OfficeBridge-Server-0.1.0{suffix}-linux-amd64"
     file = PROJECT / "dist/release" / (base + ".tar.gz")
-    if not suffix:
-        assert ops.digest(file) == "bcf7d8fdc9255bed9edf6c19793b11ae57dd2a2a4bc6d66f2065738500cfe982"
-        # Use the first candidate's contract only for the pinned historical artifact.
-        monkeypatch.setattr(ops, "TAG", "officebridge-server:0.1.0")
-        monkeypatch.setattr(ops, "BUILD", None)
+    historical = {
+        "": "bcf7d8fdc9255bed9edf6c19793b11ae57dd2a2a4bc6d66f2065738500cfe982",
+        "-rc2": "1ec51b74b950b0c9c0cb9a6e33a847a208685cdc6536ef5e11440db0a693979a",
+    }
+    if suffix in historical:
+        assert ops.digest(file) == historical[suffix]
+        monkeypatch.setattr(ops, "TAG", "officebridge-server:0.1.0" + suffix)
+        monkeypatch.setattr(ops, "BUILD", suffix[1:] or None)
     else:
-        assert ops.TAG == "officebridge-server:0.1.0-rc2"
+        assert ops.TAG == "officebridge-server:0.1.0-rc3"
     assert Path(str(file)+".sha256").read_text().split() == [ops.digest(file), file.name]
     with tarfile.open(file) as package:
         parts = {Path(p.name).name: package.extractfile(p).read() for p in package}
@@ -356,6 +359,7 @@ def test_image(tmp_path, monkeypatch, suffix):
     if suffix:
         assert b"OFFICEBRIDGE_QUOTA_MB=5120" in parts["env.example"].splitlines()
         assert b"OFFICEBRIDGE_FILE_MB=128" in parts["env.example"].splitlines()
+    if suffix == "-rc3":
         for name in ("manage.py", "manage.sh", "compose.yaml", "env.example"):
             assert parts[name] == (FILES/name).read_bytes().replace(b"\r\n", b"\n")
     for line in parts["SHA256SUMS"].decode().splitlines():
@@ -363,10 +367,10 @@ def test_image(tmp_path, monkeypatch, suffix):
         assert sha(parts[name]) == checksum
     archive = tmp_path / "image.tar"
     archive.write_bytes(parts["image.tar"])
-    if not suffix:
+    if suffix in historical:
         with monkeypatch.context() as patch:
-            patch.setattr(ops, "TAG", "officebridge-server:0.1.0-rc2")
-            patch.setattr(ops, "BUILD", "rc2")
+            patch.setattr(ops, "TAG", "officebridge-server:0.1.0-rc3")
+            patch.setattr(ops, "BUILD", "rc3")
             with pytest.raises(SystemExit, match="tag"):
                 ops.image_identity(archive, parts["image.id"].decode().strip())
     identity = ops.image_identity(archive, parts["image.id"].decode().strip())
@@ -383,7 +387,7 @@ def test_image(tmp_path, monkeypatch, suffix):
         config = json.loads(blob(manifest["config"]))
         assert config["config"]["Labels"]["org.opencontainers.image.version"] == "0.1.0"
         if suffix:
-            assert config["config"]["Labels"]["am.magnetoring.officebridge.build"] == "rc2"
+            assert config["config"]["Labels"]["am.magnetoring.officebridge.build"] == suffix[1:]
             assert identity[0] != "sha256:a742c1eb6f33ac58eb1e0e0584528ca27eed663c9ade022b96db8057b1d25609"
             assert identity[1] != "sha256:a491fb273ef5bc14dc31926e7f645b14dd41a466b6b83a29780cffdae105a6d1"
         assert identity == (index["manifests"][0]["digest"], manifest["config"]["digest"],
@@ -398,6 +402,9 @@ def test_image(tmp_path, monkeypatch, suffix):
             assert "sha256:"+sha(raw) == key
         with tarfile.open(fileobj=io.BytesIO(raw)) as app:
             names = set(app.getnames())
+            if suffix == "-rc3":
+                assert app.extractfile("app/server/app.py").read() == (
+                    PROJECT / "server/app.py").read_bytes().replace(b"\r\n", b"\n")
             for path in ("server/__main__.py", "web/index.html", "officebridge_i18n.py",
                          "packaging/release/components.json", "LICENSE", "locales/en.json",
                          "locales/ru.json", "locales/hy.json"):
@@ -405,7 +412,35 @@ def test_image(tmp_path, monkeypatch, suffix):
                 # The accepted, immutable VPS candidate predates the POSIX umask fix.
                 if path == "server/__main__.py" and not suffix:
                     assert sha(content) == "69d55fefdf5be4e422ba8fdf0bb3d95f582457b746f36bcababce777edeffe5a"
+                elif suffix in historical and path.startswith("locales/"):
+                    current = json.loads((PROJECT / path).read_bytes())
+                    for key in ("error.upload_timeout", "server.upload_timeouts"):
+                        del current["messages"][key]
+                    assert json.loads(content) == current
                 else:
                     assert content == (PROJECT / path).read_bytes().replace(b"\r\n", b"\n")
             assert not any(n.endswith((".key", ".db", ".crt", ".pyc", ".pfx", ".env")) for n in names)
             assert all(app.extractfile(n).read(4) == b"\x7fELF" for n in names if n.endswith(".so"))
+
+def test_upload_configuration(tmp_path, monkeypatch):
+    from server.app import upload_timeouts
+
+    env = tmp_path / "server.env"
+    template = (FILES / "env.example").read_text().replace("INSTANCE=", "INSTANCE="+secrets.token_hex(16))
+    total, idle = "OFFICEBRIDGE_UPLOAD_TIMEOUT", "OFFICEBRIDGE_UPLOAD_IDLE_TIMEOUT"
+    for key in (total, idle):
+        monkeypatch.delenv(key, raising=False)
+    assert upload_timeouts() == (600, 60)
+    env.write_text("\n".join(line for line in template.splitlines() if not line.startswith((total, idle))))
+    assert (ops.config(env)[total], ops.config(env)[idle]) == ("600", "60")
+    for key, default in ((total, "600"), (idle, "60")):
+        assert f"{key}={default}" in template.splitlines()
+        assert key + ": ${" + key + ":-" + default + "}" in (FILES / "compose.yaml").read_text()
+        for bad in ("0", "-1", "1.5", "x", "1000000000"):
+            env.write_text(template.replace(key+"="+default, key+"="+bad))
+            monkeypatch.setenv(key, bad)
+            with pytest.raises(SystemExit):
+                ops.config(env)
+            with pytest.raises(SystemExit):
+                upload_timeouts()
+        monkeypatch.delenv(key)

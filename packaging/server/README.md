@@ -1,6 +1,6 @@
-# OfficeBridge Server 0.1.0 · rc2 · Ubuntu 24.04 LTS amd64
+# OfficeBridge Server 0.1.0 · rc3 · Ubuntu 24.04 LTS amd64
 
-**Unsigned internal test candidate.** Use a disposable lab unless the owner explicitly approves a restricted host trial. The original unsigned 0.1.0 bundle rejects the manifest ID reported by Docker 29.10.2 on the trial host. This rc2 archive contains the image identity and initial permission fixes. Linux acceptance of rc2 is pending. The application version remains 0.1.0. Use the build label `am.magnetoring.officebridge.build=rc2` and the verified image digests to identify this candidate. Do not mix scripts from the checkout with an existing bundle. Do not attempt unattended updates. Obtain the expected SHA-256 independently from the author before unpacking or running any script. A checksum distributed with the same archive cannot authenticate its origin. Stable distribution requires the separate signed manifest and pinned signing identity.
+**Unsigned internal test candidate.** Use a disposable lab unless the owner explicitly approves a restricted host trial. The original unsigned 0.1.0 bundle rejects the manifest ID reported by Docker 29.10.2 on the trial host. This rc3 archive adds configurable upload deadlines to the rc2 image identity and initial permission fixes. Linux acceptance of rc3 is pending. The application version remains 0.1.0. Use the build label `am.magnetoring.officebridge.build=rc3` and the verified image digests to identify this candidate. Do not mix scripts from the checkout with an existing bundle. Do not attempt unattended updates. Obtain the expected SHA-256 independently from the author before unpacking or running any script. A checksum distributed with the same archive cannot authenticate its origin. Stable distribution requires the separate signed manifest and pinned signing identity.
 
 Author: Vagan Sarukhanov
 Company: Magnetoring LLC (Armenia)
@@ -8,7 +8,7 @@ Email: vagan@magnetoring.am
 
 ## Prerequisites and safeguards
 
-- Start from a clean VM snapshot. Require a reviewed local Docker Engine, Compose v2 plugin, Python 3.12 standard library, curl, OpenSSL, coreutils and host Nginx. Use the local rootful Docker socket without UID remapping for this trial. Check the numeric UID/GID 10001 is available and the Docker project name `officebridge` and tag `officebridge-server:0.1.0-rc2` are unused. No account creation is needed. The container runs as 10001:10001 with a read-only root filesystem.
+- Start from a clean VM snapshot. Require a reviewed local Docker Engine, Compose v2 plugin, Python 3.12 standard library, curl, OpenSSL, coreutils and host Nginx. Use the local rootful Docker socket without UID remapping for this trial. Check the numeric UID/GID 10001 is available and the Docker project name `officebridge` and tag `officebridge-server:0.1.0-rc3` are unused. No account creation is needed. The container runs as 10001:10001 with a read-only root filesystem.
 - Allow at least 2 vCPUs, 2 GB RAM and 10 GB of free system space plus data, images, migration space and backups. Allocate protected storage and a separate encrypted backup destination. Check paths, owners, mounts, available inodes, physical usage and free space. Never point the candidate at a source installation, previous test store or production files.
 - Host mode shares the host network namespace. Only the HTTPS loopback listener is intended. Confirm port availability, existing sites, routes, DNS, WireGuard peers, forwarding, firewall rules and service reachability before and after each change. Stop if anything conflicts. Do not install or restart Docker, change global Nginx settings or modify host networking for this test. Never expose the Docker socket to the container.
 - Perform the following steps from a trusted root shell in the isolated lab. Use a root-owned release directory. The scripts do not install dependencies, configure trust or change Nginx. Keep external writes closed until checks pass.
@@ -18,13 +18,13 @@ Email: vagan@magnetoring.am
 1. Compare the archive digest to the independent expected value. Inspect archive paths. Stop on mismatch, unexpected links, an existing target or any failed command. Extract into a fresh directory, then check every packaged file.
 
 ```sh
-sha256sum OfficeBridge-Server-0.1.0-rc2-linux-amd64.tar.gz
-tar -tzf OfficeBridge-Server-0.1.0-rc2-linux-amd64.tar.gz
+sha256sum OfficeBridge-Server-0.1.0-rc3-linux-amd64.tar.gz
+tar -tzf OfficeBridge-Server-0.1.0-rc3-linux-amd64.tar.gz
 install -d -m 0755 /opt/officebridge/releases
-mkdir /opt/officebridge/releases/0.1.0-rc2
-tar --no-same-owner -xzf OfficeBridge-Server-0.1.0-rc2-linux-amd64.tar.gz \
-  --strip-components=1 -C /opt/officebridge/releases/0.1.0-rc2
-cd /opt/officebridge/releases/0.1.0-rc2
+mkdir /opt/officebridge/releases/0.1.0-rc3
+tar --no-same-owner -xzf OfficeBridge-Server-0.1.0-rc3-linux-amd64.tar.gz \
+  --strip-components=1 -C /opt/officebridge/releases/0.1.0-rc3
+cd /opt/officebridge/releases/0.1.0-rc3
 sha256sum --strict -c SHA256SUMS
 ```
 
@@ -37,6 +37,8 @@ install -d -m 0700 -o 10001 -g 10001 /var/lib/officebridge
 sed "s/^OFFICEBRIDGE_INSTANCE=$/OFFICEBRIDGE_INSTANCE=$(openssl rand -hex 16)/" \
   env.example > /etc/officebridge/server.env
 ```
+
+The optional settings `OFFICEBRIDGE_UPLOAD_TIMEOUT=600` and `OFFICEBRIDGE_UPLOAD_IDLE_TIMEOUT=60` control total request body time and inactivity respectively. Use positive whole seconds (up to nine decimal digits). An existing rc2 environment without these keys uses the defaults. Recreate the service to apply changes. Keep the original environment for rollback because older management scripts reject extra keys. Keep Nginx body and proxy I/O timeouts above the idle interval (100 seconds in the template). An application timeout returns HTTP 408 with `error.upload_timeout`. Retry from the beginning.
 
 Review `server.env` before proceeding. The original 0.1.0 archive contains an older 10 GiB example. Set the external quota to 5120 MiB before preflight. For later changes, check actual usage, backup capacity and free space, edit the external configuration and recreate the service after approval. Verify the effective limits via authenticated state. Use simple unquoted values without spaces, absolute local paths and disjoint directories. The operational profile uses `OFFICEBRIDGE_QUOTA_MB=5120` (5 GiB), `OFFICEBRIDGE_FILE_MB=128` (128 MiB), `OFFICEBRIDGE_PORT=18443` and `OFFICEBRIDGE_LANG=en`. Match any changes in the proxy template. Set `OB_RESERVE_MB` to a positive safety margin for each filesystem. It defaults to 1024 MiB. Keep credentials out of configuration and arguments.
 
@@ -73,6 +75,6 @@ curl -q --noproxy '*' --fail --cacert /etc/officebridge/backend.crt https://127.
 
 ## Build and notices
 
-From the corresponding full source workspace run `python -B packaging/server/build.py` with CPython 3.12. The script verifies pinned Linux wheels from PyPI, the base manifest, layer digests and uncompressed hashes and assembles an OCI layout with a Docker archive manifest under `dist/release/`. The digest-pinned official Python image uses Debian Bookworm inside the Ubuntu host. No Linux code is executed during cross-assembly. The first run needs HTTPS access to Docker Hub and PyPI. The optional `--docker` path uses the included Dockerfile and the same prepared application tree for a separate Docker build in an authorized isolated Linux environment. It uses the separate tag `officebridge-server:0.1.0-rc2-dockerfile` and does not create the release archive. Use a clean daemon without a running OfficeBridge installation for that comparison.
+From the corresponding full source workspace run `python -B packaging/server/build.py` with CPython 3.12. The script verifies pinned Linux wheels from PyPI, the base manifest, layer digests and uncompressed hashes and assembles an OCI layout with a Docker archive manifest under `dist/release/`. The digest-pinned official Python image uses Debian Bookworm inside the Ubuntu host. No Linux code is executed during cross-assembly. The first run needs HTTPS access to Docker Hub and PyPI. The optional `--docker` path uses the included Dockerfile and the same prepared application tree for a separate Docker build in an authorized isolated Linux environment. It uses the separate tag `officebridge-server:0.1.0-rc3-dockerfile` and does not create the release archive. Use a clean daemon without a running OfficeBridge installation for that comparison.
 
 OfficeBridge is licensed under Apache License 2.0. See LICENSE. The base image retains its own Python and OS notices under `/usr/local/lib/python3.12` and `/usr/share/doc`. Linux wheel metadata and bundled notices are retained under `/app/vendor`. Use the exact packages in requirements-linux.txt and [Docker Official Images](https://hub.docker.com/_/python) for dependency provenance. Review all redistribution and source obligations before public release.

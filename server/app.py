@@ -112,7 +112,38 @@ class FileStream(StreamingResponse):
             objects.release(self.file)
 
 
+def upload_timeouts():
+    total = os.getenv("OFFICEBRIDGE_UPLOAD_TIMEOUT", "600")
+    idle = os.getenv("OFFICEBRIDGE_UPLOAD_IDLE_TIMEOUT", "60")
+    if not all(v.isascii() and v.isdecimal() and len(v) <= 9 and int(v) > 0
+               for v in (total, idle)):
+        raise SystemExit(translate("server.upload_timeouts"))
+    return int(total), int(idle)
+
+
+async def receive_upload(request, obj, length, total, idle):
+    clock = asyncio.get_running_loop().time
+    start = clock()
+    deadline = start + total
+    timer = asyncio.timeout_at(min(deadline, start + idle))
+    try:
+        async with timer:
+            async for block in request.stream():
+                now = clock()
+                # Buffered reads can complete without yielding to the timer callback.
+                check(now < timer.when(), "error.upload_timeout", 408)
+                if block:
+                    check(obj.size + len(block) <= length, "error.size", 413)
+                    obj.write(block)
+                    timer.reschedule(min(deadline, now + idle))
+    except TimeoutError as exc:
+        if not timer.expired():
+            raise
+        raise HTTPException(408, "error.upload_timeout") from exc
+
+
 def application(path, quota=512*MIB, max_file=32*MIB):
+    total_timeout, idle_timeout = upload_timeouts()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     attempts = []
     uploading = False
@@ -248,10 +279,7 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                 candidate = objects.directory(root.parent / "pending") / obj.temp.name
                 candidate.touch(mode=0o600, exist_ok=False)
                 marker = candidate
-                async with asyncio.timeout(90):
-                    async for block in request.stream():
-                        check(obj.size + len(block) <= int(length), "error.size", 413)
-                        obj.write(block)
+                await receive_upload(request, obj, int(length), total_timeout, idle_timeout)
                 sha = obj.sha.hexdigest()
                 check(obj.size == int(length) and sha == request.headers.get("x-sha256"),
                       "error.digest")

@@ -3,6 +3,8 @@
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
 import hashlib
+from http.client import HTTPSConnection
+import json
 import socket
 import struct
 import time
@@ -10,6 +12,7 @@ import time
 import httpx
 import pytest
 
+from conftest import start_service
 from server import objects, store
 
 
@@ -140,3 +143,49 @@ def test_disk_failure_keeps_original(admin, monkeypatch):
     assert send(b"other", key).status_code == 503
     assert admin.get(f"/api/file/{key}").content == b"original"
     assert admin.get("/api/state").json()["revision"] == state["revision"]
+
+@pytest.mark.parametrize("scenario", ["first_byte", "stalled", "total", "progress"])
+def test_upload_deadlines(tmp_path_factory, monkeypatch, scenario):
+    monkeypatch.setenv("OFFICEBRIDGE_UPLOAD_TIMEOUT", "3")
+    monkeypatch.setenv("OFFICEBRIDGE_UPLOAD_IDLE_TIMEOUT", "1")
+    service = start_service(tmp_path_factory, 1024, 800)
+    url, context, password, path = next(service)
+    conn = HTTPSConnection("127.0.0.1", int(url.split(":")[-1]), context=context, timeout=6)
+    try:
+        with httpx.Client(base_url=url, verify=context, trust_env=False,
+                          headers={"X-OfficeBridge": "1"}) as c:
+            c.post("/api/login", json={"login": "admin", "password": password}).raise_for_status()
+            before = c.get("/api/state").json()
+            payload = b"abcdefgh"
+            headers = {"X-Name": "paced", "X-Revision": str(before["revision"]),
+                       "X-SHA256": hashlib.sha256(payload).hexdigest()}
+            started = time.monotonic()
+            conn.request("POST", "/api/upload", body=b"" if scenario == "first_byte" else payload[:1],
+                         headers={**headers, "Content-Length": str(len(payload)), "X-OfficeBridge": "1",
+                                  "Cookie": "__Host-officebridge=" + c.cookies["__Host-officebridge"]})
+            if scenario in ("total", "progress"):
+                for byte in payload[1:7] if scenario == "total" else payload[1:]:
+                    time.sleep(.42 if scenario == "total" else .20)
+                    conn.send(bytes([byte]))
+            response = conn.getresponse()
+            result = json.loads(response.read())
+            elapsed = time.monotonic() - started
+            assert not list((path.parent / "objects").glob("*.part"))
+            assert not list((path.parent / "pending").iterdir())
+            if scenario == "progress":
+                assert 1 < elapsed < 3 and response.status == 200
+                assert result["sha"] == headers["X-SHA256"]
+                return
+            assert response.status == 408 and result["message_id"] == "error.upload_timeout"
+            assert result["params"] == {} and result["detail"]
+            if scenario == "total":
+                assert 2.95 <= elapsed < 3.45
+            else:
+                assert .95 <= elapsed < 2
+            after = c.get("/api/state").json()
+            for field in ("entries", "revision", "used"):
+                assert after[field] == before[field]
+            assert c.post("/api/upload", content=payload, headers=headers).is_success
+    finally:
+        conn.close()
+        service.close()

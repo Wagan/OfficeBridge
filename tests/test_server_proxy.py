@@ -26,7 +26,7 @@ def test_verified_proxy(tmp_path):
     (prefix / "temp").mkdir()
     cert, key = certificate(prefix)
     template = (PROJECT / "packaging/server/nginx.conf.example").read_text(encoding="utf-8")
-    with Lab(tmp_path, limit=128, quota=10240) as lab:
+    with Lab(tmp_path, limit=128, quota=5120) as lab:
         port = free_port()
         url = f"https://127.0.0.1:{port}"
         site = (template.replace("listen 443 ssl", f"listen 127.0.0.1:{port} ssl")
@@ -59,7 +59,7 @@ def test_verified_proxy(tmp_path):
                     c.post("/api/login", json={"login": "admin", "password": lab.password}).raise_for_status()
                     assert c.get("/api/compatibility").json()["api_max"] == 1
                     status = state(c)
-                    assert status["max_file"] == 128*MIB and status["quota"] == 10240*MIB
+                    assert status["max_file"] == 128*MIB and status["quota"] == 5120*MIB
                     source = tmp_path / "sample"
                     with source.open("wb") as stream:
                         for _ in range(128):
@@ -69,7 +69,17 @@ def test_verified_proxy(tmp_path):
                     headers = {"X-Name": "sample", "X-SHA256": digest}
                     start = time.monotonic()
                     with source.open("rb") as stream:
-                        response = c.post("/api/upload", content=stream, headers=headers)
+                        if os.getenv("OB_SLOW_UPLOAD") == "1":
+                            def paced():
+                                while block := stream.read(MIB):
+                                    time.sleep(.8)
+                                    yield block
+
+                            response = c.post("/api/upload", content=paced(), timeout=30,
+                                              headers={**headers, "Content-Length": str(128*MIB)})
+                            assert time.monotonic() - start > 100
+                        else:
+                            response = c.post("/api/upload", content=stream, headers=headers)
                     assert response.raise_for_status().json()["sha"] == digest
                     row, = state(c)["entries"]
                     assert row["size"] == 128*MIB and row["sha"] == digest

@@ -67,7 +67,7 @@ Test denial of unauthenticated access, revocation, invalid certificates, unsafe 
 
 ## Stage 3.1. Builds, installation and updates
 
-**In progress.** Agent 0.1.0 passed initial installation on a separate Windows 11 computer. The [packaging report](STAGE_3_1_REPORT.md) records both Server 0.1.0 candidates and 211 passing tests. The Ubuntu VPS trial demonstrated [updates and rollback](VPS_UPDATE_REPORT.md) with explicit selection of the earlier image. Authenticated `GET /api/compatibility` is implemented. Complete native rollback selection, installed-agent exchange, compatibility enforcement, update, uninstall, reinstall, rollback, actual startup at sign-in, artifact signing and verification of authenticity and rejection of untrusted packages.
+**In progress.** Agent 0.1.0 passed initial installation on a separate Windows 11 computer. The [packaging report](STAGE_3_1_REPORT.md) records the original Server 0.1.0 build, rc2 and rc3, with 211 passing tests at rc2 and 217 at rc3. The Ubuntu VPS trial demonstrated [updates and rollback](VPS_UPDATE_REPORT.md) with explicit selection of the earlier image. Authenticated `GET /api/compatibility` is implemented. Complete native rollback selection, the remaining installed-agent transfer and recovery checks, compatibility enforcement, update, uninstall, reinstall, rollback, actual startup at sign-in, artifact signing and verification of authenticity and rejection of untrusted packages.
 
 1. Separate development and operating environments. Package the Windows agent as a standalone application with an installer. Prefer PyInstaller and Inno Setup. Installation and use must require no Python, Git or Codex on the user's PC.
 2. Build Docker images for the server and provide installation and update scripts with instructions. Store user data and settings separately from installed software.
@@ -79,16 +79,20 @@ Test denial of unauthenticated access, revocation, invalid certificates, unsafe 
 
 ## Stage 4. VPS deployment and practical trials
 
-**Partially exercised under separate authorization.** The [restricted deployment](VPS_HTTPS_REPORT.md) verified Docker Compose, Nginx, external HTTPS, a Let's Encrypt renewal dry run and IP filtering. The Chrome 403 was expected when its VPN changed the source address. The owner confirmed the cause. The access policy remains unchanged.
+**Pilot in progress.** The owner and architect accepted [rc3 deployment](STAGE_3_1_REPORT.md#rc3-deployment). Installed Windows Agent 0.1.0 connected to the live server and completed the initial synchronization of approximately 1.1 GiB of office files. The first user has begun the pilot. Feedback collection covers issues and feature requests. Stable release acceptance remains open.
 
-A 64 MiB Internet round trip and a 128 MiB download passed. The 90-second server upload deadline prevented a 128 MiB upload on the tested connection. Review server, browser and Windows agent timeouts and repeat the boundary, interruption and recovery trials. Retain the per-file limit. Complete Stage 3.1 and obtain approval before broader deployment. Recheck service coexistence, recovery access, capacity, backups and rollback before any change.
+**Earlier trials.** The [restricted deployment](VPS_HTTPS_REPORT.md) verified Docker Compose, Nginx, external HTTPS, a Let's Encrypt renewal dry run and IP filtering. The Chrome 403 was expected when its VPN changed the source address. The owner confirmed the cause. The temporary IP restriction was subsequently lifted with approval.
+
+A 64 MiB Internet round trip and a 128 MiB download passed. The 90-second server upload deadline prevented a 128 MiB upload on the tested connection. With rc3, a 128 MiB Internet upload and download succeeded with matching SHA-256 digests. Complete browser and installed-agent boundary, interruption and recovery trials. Retain the per-file limit. Complete Stage 3.1 and obtain approval before broader deployment. Recheck service coexistence, recovery access, capacity, backups and rollback before any change.
 
 **Acceptance.** An office PC and a browser on different networks exchange files successfully. Verify integrity, recovery from disconnection, conflicts, the recycle bin, logs, quotas and access revocation. Existing services and networking remain operational. The author confirms the practical trial results.
 
-## Maintenance releases after v0.1
+## Preliminary roadmap after v0.1
 
 - **v0.1.1** will cover storage management, management of the server and local recycle bins, warnings as storage approaches its quota and practical upgrade trials. These trials extend the installation, update and rollback checks required for v0.1.
-- **v0.1.2** will cover new version discovery and a simpler operator-controlled update process. Keep authenticity, compatibility, backup and rollback safeguards in place.
+- **v0.1.2** will cover new version discovery and a simpler operator-controlled update process for the server and agent. Keep authenticity, compatibility, backup and rollback safeguards in place.
+- **v0.1.3** will explore WebDAV integration with Windows File Explorer, including mapping the shared folder as a network drive.
+- **v0.2.0** will introduce remote PDF printing through the web interface as described in Stage 5.
 
 These are roadmap items. The current v0.1 workflow remains manual.
 

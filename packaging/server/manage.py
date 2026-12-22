@@ -24,7 +24,7 @@ MIB = 1024**2
 HERE = Path(__file__).resolve().parent
 ENV = Path("/etc/officebridge/server.env")
 VERSION = "0.1.0"
-BUILD = "rc2"
+BUILD = "rc3"
 TAG = f"officebridge-server:{VERSION}-{BUILD}"
 OCI = "application/vnd.oci.image."
 
@@ -44,6 +44,11 @@ def config(path):
                 "Invalid or missing setting: " + key)
         values[key] = value
     expected = {"OFFICEBRIDGE_"+s for s in ("INSTANCE", "PORT", "LANG", "QUOTA_MB", "FILE_MB")}
+    for key, default in (("OFFICEBRIDGE_UPLOAD_TIMEOUT", "600"),
+                         ("OFFICEBRIDGE_UPLOAD_IDLE_TIMEOUT", "60")):
+        expected.add(key)
+        value = values.setdefault(key, default)
+        require(re.fullmatch("[0-9]{1,9}", value) and int(value) > 0, "Invalid " + key)
     require(values.keys() == expected | {"OB_DATA_DIR", "OB_BACKUP_DIR", "OB_RESERVE_MB"},
             "Unexpected settings")
     require(re.fullmatch("[0-9a-f]{32}", values["OFFICEBRIDGE_INSTANCE"]), "Invalid instance ID")

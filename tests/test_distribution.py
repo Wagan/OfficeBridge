@@ -98,7 +98,17 @@ def test_payload():
         ROOT / "packaging/release/components.json").read_bytes()
     packs = {p.name: p.read_bytes() for p in (ROOT / "locales").glob("*.json")}
     assert {"en.json", "ru.json", "hy.json"} <= packs.keys()
-    assert {p.name: p.read_bytes() for p in (internal / "locales").iterdir()} == packs
+    frozen = {p.name: p.read_bytes() for p in (internal / "locales").iterdir()}
+    if frozen != packs:
+        # The accepted agent predates exactly two server-only rc3 keys.
+        assert hashlib.sha256(SETUP.read_bytes()).hexdigest() == (
+            "c2f81c44e01a1e12ef71a7aaa33de247ae562d6e1bd9835e5a55c39c4a376f54")
+        assert frozen.keys() == packs.keys()
+        for name, data in packs.items():
+            previous = json.loads(data)
+            for key in ("error.upload_timeout", "server.upload_timeouts"):
+                del previous["messages"][key]
+            assert json.loads(frozen[name]) == previous
     for p in APP.rglob("*"):
         assert not p.is_symlink() and not p.is_junction()
         assert p.name.lower() not in {"settings.json", "state.json", ".officebridge", "pending",

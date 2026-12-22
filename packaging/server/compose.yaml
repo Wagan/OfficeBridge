@@ -5,7 +5,7 @@
 name: officebridge
 services:
   server:
-    image: officebridge-server:0.1.0-rc2
+    image: officebridge-server:0.1.0-rc3
     platform: linux/amd64
     pull_policy: never
     network_mode: host
@@ -22,6 +22,8 @@ services:
       OFFICEBRIDGE_INSTANCE: ${OFFICEBRIDGE_INSTANCE:?set an installation ID}
       OFFICEBRIDGE_PORT: ${OFFICEBRIDGE_PORT:?set the loopback port}
       OFFICEBRIDGE_QUOTA_MB: ${OFFICEBRIDGE_QUOTA_MB:?set storage quota}
+      OFFICEBRIDGE_UPLOAD_TIMEOUT: ${OFFICEBRIDGE_UPLOAD_TIMEOUT:-600}
+      OFFICEBRIDGE_UPLOAD_IDLE_TIMEOUT: ${OFFICEBRIDGE_UPLOAD_IDLE_TIMEOUT:-60}
       OFFICEBRIDGE_FILE_MB: ${OFFICEBRIDGE_FILE_MB:?set maximum file size}
       OFFICEBRIDGE_LANG: ${OFFICEBRIDGE_LANG:-en}
     volumes:
