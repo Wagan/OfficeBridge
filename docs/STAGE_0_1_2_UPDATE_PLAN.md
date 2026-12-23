@@ -1,6 +1,6 @@
 # Stage 0.1.2 — Simplified Component Updates
 
-Approved for implementation under the [development plan](DEVELOPMENT_PLAN.md) and [Specification 1.2, section 7.1](SPECIFICATION.md). Source implementation and isolated checks are recorded below. The author's [pilot acceptance decision](#server-pilot-acceptance) supersedes the original Ubuntu lab sequence below. VPS access and deployment require separate approval.
+**Accepted by the author within the agreed pilot scope.** Server and Windows Agent 0.1.2 RC1 are in pilot use. See [results and remaining limits](#pilot-acceptance-and-remaining-limits), the [development plan](DEVELOPMENT_PLAN.md) and [Specification 1.2, section 7.1](SPECIFICATION.md). The pilot decision superseded the original Ubuntu lab sequence. Stable release acceptance remains open.
 
 ## What users do
 
@@ -50,7 +50,7 @@ No changes to synchronization, authentication, signing, release publication or s
 
 ## Implementation record · 23 December 2026
 
-**Scope.** Both source components identify as 0.1.2 RC1 with API generation 1. Server schema remains 2. These are development identities, not published tags. No installer or server distribution was built during the source implementation run. The later private lab builds are recorded below. The existing synchronization, storage, authentication and release publishing procedures are unchanged.
+**Scope.** Both source components identify as 0.1.2 RC1 with API generation 1. Server schema remains 2. At this point the versions identified development sources. Both tags were published later. No installer or server distribution was built during the source implementation run. The later private lab builds are recorded below. The existing synchronization, storage, authentication and release publishing procedures are unchanged.
 
 - `officebridge_updates.py` handles component-specific GitHub release pages, stable and opt-in RC ordering, HTTPS delivery, bounded downloads, certificate pinning, original manifest bytes, signed names, sizes, digests and checksum sidecars. It uses the existing public certificate fingerprint recorded in the [signing report](STAGE_3_1_REPORT.md#manifest-signing). Windows uses the system PowerShell and .NET RSA verifier. The Ubuntu host uses OpenSSL. The slim application can use the existing cryptography package. No signing key is needed to update.
 - `agent/desktop.py` and `agent/updates.py` use explicit checks and saved credentials. A source launch offers release notes only. The installed agent validates the authenticated peer, retrieves both installers, finishes the active cycle, checks profile ownership and state, snapshots settings and state, revalidates Setup and exits. On reopening it checks the saved profile and peer before resuming the prior running mode. An interrupted update offers repair. Keep the protected `upgrade-*` directories inside the profile for recovery. They contain signed copies and sensitive snapshots. They are never uploaded.
@@ -123,14 +123,26 @@ The checks covered bidirectional file contents, saved settings including languag
 
 **Windows sign-in after restart.** The author confirmed that the startup checkbox remained selected through the restart. Agent 0.1.2 RC1 started automatically at Windows sign-in while the lab server was unavailable. Once the server started, the agent reconnected and resumed synchronization without intervention. The author then disabled startup, saved settings, closed the agent and stopped the server. At the next planned restart, confirm that the agent stays closed after sign-in.
 
-**Limits.** The trials used isolated builds, a local HTTPS feed and synthetic data. Live GitHub delivery and replacement under the public AppId remain unverified. The simulated 0.1.3 RC1 is unrelated to the WebDAV roadmap.
+**Limits.** The trials used isolated builds, a local HTTPS feed and synthetic data. The later public release and office installation are recorded separately below. The simulated 0.1.3 RC1 is unrelated to the WebDAV roadmap.
 
 ## Server pilot acceptance
 
-The author selected the existing Ubuntu 24.04 Docker pilot VPS for the first transition. No separate VM, WSL, Docker Desktop or additional VPS is planned. Retain the automated results above, including simulated failures. Do not inject faults into pilot data or repeat accepted trials. Users have temporarily paused shared-folder work. Enforce a write block independently of that pause.
+The author selected the existing Ubuntu 24.04 Docker VPS for the initial handover. The agreed procedure below replaced the separate Ubuntu lab. The existing automated failure tests remain the evidence for failure handling. No failures were induced on pilot data.
 
 1. Obtain separate approval for VPS access and the maintenance window. Check service coexistence, free space, the running 0.1.1 RC1 image, retained signed bundle, API generation 1 and schema 2. Follow [the signed manager preparation steps](../packaging/server/README.md#prepare-the-signed-manager) and agree on the rollback procedure.
 2. Block client writes and record baseline file hashes, settings, users, token functionality, certificates and policies without logging secrets. Run the initial handover from the verified 0.1.2 RC1 directory using `sudo ./manage.sh upgrade`. Select RCs and confirm only the exact 0.1.1 RC1 to 0.1.2 RC1 transition. Use the manager's single verified offline OfficeBridge backup of data and configuration. Stop if verification fails.
 3. Keep client access restricted through startup. Check image identity, database integrity, HTTPS, authenticated API compatibility, existing agent access and the baseline before resuming normal work. Record downtime and the result.
 4. On failure keep writes blocked, preserve failed state and review the transition record with `manage.sh recover`. Return to the verified previous image and bundle only with compatible data. Restore the matching offline backup if needed. After writes resume, reconcile changes and obtain explicit approval before restoring any older data.
-5. At the real v0.1.3 release, verify the subsequent administrator update with `sudo /opt/officebridge/current/manage.sh upgrade` and confirmation. Both pilot steps remain pending.
+5. At the real v0.1.3 release, verify the subsequent administrator update with `sudo /opt/officebridge/current/manage.sh upgrade` and confirmation.
+
+**Completed handover.** The signed manager upgraded Server 0.1.1 RC1 to 0.1.2 RC1. Client access was blocked for 119 seconds. One new verified offline backup covered data and configuration. Before reopening, the operator checked the running image, SQLite integrity and foreign keys, object hashes, configuration, users, sessions, agent token, recycle bin and audit history against the snapshot. HTTPS and authenticated compatibility checks confirmed API generation 1 and schema 2. The existing agent reconnected with its original token. The previous build was retained. No rollback was required.
+
+## Pilot acceptance and remaining limits
+
+**Published packages.** [Agent 0.1.2 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.1.2-rc1) and [Server 0.1.2 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.1.2-rc1) are pre-releases from commit `0d98e35ae150185a6df4e0afc197cfce586b199f`. All 16 downloaded assets matched local files. The RSA-3072 manifest signatures and package SHA-256 digests passed verification. The shared discovery code found both releases with RCs enabled and excluded them from the stable channel.
+
+**Office Windows Agent.** The author verified the installer, backed up the profile and upgraded the installed Agent from 0.1.0 RC1 to 0.1.2 RC1. The existing settings, token and shared folder were retained. Synchronization resumed without an observed bulk retransmission. The author confirmed that a new file from the office PC reached the server. These observations complete the agreed pilot scope.
+
+**Remaining limits.** The office upgrade report did not separately confirm server-to-PC transfer, the startup preference or discovery through the installed agent UI. Bidirectional transfer was verified in LAB 012. The disabled-startup check remains open for the next planned lab restart and sign-in. The Windows installer has no Authenticode signature. Live server rollback and failure recovery were not exercised on pilot data.
+
+**Next release.** No additional trials are scheduled now. At v0.1.3, verify the next real update through the installed agent and the server administrator command above. The simulated LAB 012 candidate does not satisfy these checks. WebDAV work awaits the author's separate assignment.
