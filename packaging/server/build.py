@@ -80,7 +80,7 @@ def payload():
     for pattern in ("server/__init__.py", "server/__main__.py", "server/app.py", "server/objects.py",
                     "server/store.py", "server/migrate.py", "web/app.js", "web/sha256.js",
                     "web/index.html", "web/style.css", "locales/*.json",
-                    "officebridge_i18n.py", "packaging/release/components.json", "LICENSE"):
+                    "officebridge_i18n.py", "officebridge_updates.py", "packaging/release/components.json", "LICENSE"):
         paths = list(ROOT.glob(pattern))
         if not paths:
             raise FileNotFoundError(pattern)
@@ -188,8 +188,12 @@ def main():
             return
     tar, identifier = image(files)
     bundle = {name:(HERE / name).read_bytes().replace(b"\r\n", b"\n") for name in (
-        "compose.yaml", "nginx.conf.example", "env.example", "manage.sh", "manage.py",
+        "compose.yaml", "nginx.conf.example", "env.example", "manage.sh", "manage.py", "upgrade.py",
         "README.md", "requirements-linux.txt", "Dockerfile")}
+    bundle["officebridge_updates.py"] = files["app/officebridge_updates.py"]
+    bundle["updates.json"] = encode({
+        Path(name).stem: {k:v for k,v in json.loads(raw)["messages"].items() if k.startswith("update.")}
+        for name, raw in files.items() if name.startswith("app/locales/")})
     bundle.update({"image.tar":tar, "image.id":(identifier+"\n").encode(), "LICENSE":files["app/LICENSE"]})
     bundle["SHA256SUMS"] = "".join(f"{sha(data)}  {name}\n" for name, data in sorted(bundle.items())).encode()
     package = gzip.compress(archive({NAME+"/"+k:v for k,v in bundle.items()}), compresslevel=6, mtime=0)

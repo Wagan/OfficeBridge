@@ -27,11 +27,16 @@ except SystemExit as exc:
         messagebox.showerror("OfficeBridge", str(exc))
     raise
 
-from agent import windows
+from agent import windows, updates
+import officebridge_updates as releases
+import subprocess
+import webbrowser
 from agent.office_sync import Agent, Message, SyncError, atomic, origin, require
 
 RESOURCES = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
-VERSION = json.loads((RESOURCES / "packaging/release/components.json").read_bytes())["agent"]["version"]
+COMPONENT = json.loads((RESOURCES / "packaging/release/components.json").read_bytes())["agent"]
+VERSION = COMPONENT["version"]
+TAG = "agent-v" + VERSION + ("-" + COMPONENT["build"] if COMPONENT.get("build") else "")
 
 
 def error_message(error):
@@ -162,6 +167,14 @@ class Window:
             self.controls.append(b)
         self.pause_button = ttk.Button(buttons, textvariable=self.label("agent.pause"), command=self.pause, state="disabled")
         self.pause_button.pack(side="left")
+        self.updating = False
+        self.ready = None
+        self.preview = tk.BooleanVar()
+        row = ttk.Frame(panel)
+        row.grid(row=12, columnspan=3, sticky="ew", pady=(8,0))
+        self.check_button = ttk.Button(row, textvariable=self.label("update.check"), command=self.check_release)
+        self.check_button.pack(side="left")
+        ttk.Checkbutton(row, textvariable=self.label("update.preview"), variable=self.preview).pack(side="left")
         self.status = tk.StringVar()
         self.last = tk.StringVar()
         ttk.Label(panel, textvariable=self.status, wraplength=575, foreground="#086c64").grid(
@@ -180,8 +193,113 @@ class Window:
         else:
             self.event("agent.enter_token")
         self.root.after(150, self.poll)
-        if "--auto" in sys.argv and self.config.get("secret") and self.auto.get():
+        if getattr(sys, "frozen", False) and (home/"upgrade.json").exists():
+            self.root.after(250, self.finish_update)
+        elif "--auto" in sys.argv and self.config.get("secret") and self.auto.get():
             self.root.after(250, self.start)
+
+    def update_task(self, kind, fn):
+        self.updating = True
+        self.check_button.configure(state="disabled")
+        self.event("update.wait")
+
+        def run():
+            try:
+                self.events.put((kind, fn()))
+            except releases.UpdateError as error:
+                self.events.put(("resume_error" if kind == "resume" else "update_error", str(error)))
+            except Exception:
+                self.events.put(("resume_error" if kind == "resume" else "update_error", "update.unavailable"))
+        threading.Thread(target=run, daemon=True).start()
+
+    def check_release(self):
+        if getattr(sys, "frozen", False) and (self.home/"upgrade.json").exists():
+            self.finish_update()
+            return
+        preview = self.preview.get()
+        self.update_task("release", lambda: releases.discover("agent", TAG, preview))
+
+    def finish_update(self):
+        if self.updating:
+            return
+        try:
+            folder, record = updates.pending(self.home)
+            if TAG == record["target"]:
+                saved = json.loads((folder/"profile"/"settings.json").read_bytes())
+                # A language switch during verification is independent of the profile.
+                releases.require(dict(saved, language=None) == dict(self.config, language=None))
+                snapshot = folder/"profile"/"state.json"
+                state = self.home/"state.json"
+                releases.require(state.exists() == snapshot.exists())
+                if snapshot.exists():
+                    releases.require(state.read_bytes() == snapshot.read_bytes())
+
+                def resume():
+                    updates.check_peer(self.home, self.config)
+                    return record
+                self.update_task("resume", resume)
+                return
+            releases.require(TAG == record["previous"])
+            if messagebox.askyesno("OfficeBridge", translate("update.repair", self.lang)):
+                path = updates.installer(folder/"previous", TAG)
+                subprocess.Popen([str(path)], cwd=path.parent)
+                self.close()
+            (self.home/"upgrade.json").unlink()
+        except Exception:
+            self.update_result("resume_error", "update.invalid")
+
+    def update_result(self, kind, result):
+        self.updating = False
+        self.check_button.configure(state="normal")
+        if self.closing:
+            return
+        if kind == "resume_error":
+            self.event(result)
+            if messagebox.askyesno("OfficeBridge", translate("update.retry", self.lang)):
+                try:
+                    folder, record = updates.pending(self.home)
+                    path = updates.installer(folder/"previous", record["previous"])
+                    subprocess.Popen([str(path)], cwd=path.parent)
+                    (self.home/"upgrade.json").unlink()
+                    self.close()
+                except Exception:
+                    self.event("update.invalid")
+        elif kind == "update_error":
+            self.event(result)
+        elif kind == "resume":
+            try:
+                agent = updates.profile(self.home, self.config)
+                (self.home/"upgrade.json").unlink()
+            except Exception:
+                self.event("update.invalid")
+                return
+            self.event("update.done")
+            if result["running"]:
+                agent.log = lambda text:self.events.put(("log", text))
+                agent.stopped = self.stop.is_set
+                self.begin_sync(agent)
+        elif kind == "staged":
+            self.ready = (*result, bool(self.worker))
+            self.check_button.configure(state="disabled")
+            self.pause()
+        elif not result:
+            self.event(Message("update.current", {"installed": TAG}))
+        else:
+            title = translate("update.title", self.lang)
+            details = translate("update.offer", self.lang, installed=TAG, tag=result["tag"],
+                                size=f'{result["bytes"]/1048576:.1f} MiB')
+            link = releases.RELEASES + "/tag/" + result["tag"]
+            if not getattr(sys, "frozen", False):
+                if messagebox.askyesno(title, details + "\n" + translate("update.notes", self.lang)):
+                    webbrowser.open(link)
+                return
+            answer = messagebox.askyesnocancel(title, details + "\n" + translate("update.install", self.lang))
+            if answer is False:
+                webbrowser.open(link)
+            elif answer:
+                settings = self.config.copy()
+                self.update_task("staged", lambda: (updates.stage(self.home, settings, TAG, result),
+                                                     result["tag"], settings))
 
     def label(self, key):
         if key not in self.labels:
@@ -266,11 +384,16 @@ class Window:
             return None
 
     def start(self):
-        if self.worker:
+        if self.worker or self.ready:
+            return
+        if getattr(sys, "frozen", False) and (self.home/"upgrade.json").exists():
+            self.finish_update()
             return
         agent = self.save()
-        if agent is None:
-            return
+        if agent is not None:
+            self.begin_sync(agent)
+
+    def begin_sync(self, agent):
         self.stop.clear()
         for widget in self.controls:
             widget.configure(state="disabled")
@@ -303,7 +426,9 @@ class Window:
     def poll(self):
         while not self.events.empty():
             kind,text = self.events.get_nowait()
-            if kind == "success":
+            if kind in ("release", "resume", "resume_error", "staged", "update_error"):
+                self.update_result(kind, text)
+            elif kind == "success":
                 if self.last_error:
                     self.event("agent.recovered" if self.lost_connection else "agent.resolved")
                 self.last_error = None
@@ -326,6 +451,16 @@ class Window:
             self.set_status("agent.paused")
             for widget in self.controls:
                 widget.configure(state="normal")
+        if self.ready and not self.worker and not self.closing:
+            folder, tag, settings, running = self.ready
+            self.ready = None
+            try:
+                releases.require(settings == self.config)
+                updates.launch(self.home, settings, folder, TAG, tag, running)
+                self.closing = True
+            except Exception:
+                self.check_button.configure(state="normal")
+                self.event("update.invalid")
         if self.closing and not self.worker:
             self.root.destroy()
         else:

@@ -23,7 +23,7 @@ import time
 MIB = 1024**2
 HERE = Path(__file__).resolve().parent
 ENV = Path("/etc/officebridge/server.env")
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 BUILD = "rc1"
 TAG = f"officebridge-server:{VERSION}-{BUILD}"
 OCI = "application/vnd.oci.image."
@@ -213,7 +213,7 @@ def prepare_image(action, docker, compose, data, instance):
     return identity
 
 
-def prepare_transition(action, docker, compose, data, instance, settings, backups):
+def prepare_transition(action, docker, compose, data, instance, settings, backups, saved=None):
     if action != "backup":
         identity = prepare_image(action, docker, compose, data, instance)
     if action in ("backup", "update", "rollback"):
@@ -222,7 +222,9 @@ def prepare_transition(action, docker, compose, data, instance, settings, backup
         compose("stop")
         with (data / "server.lock").open("rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            backup(data, settings, backups, instance)
+            snapshot = backup(data, settings, backups, instance)
+            if saved:
+                saved(snapshot)
         if action != "backup":
             # A long backup leaves time for another operator to change a mutable tag.
             verify_loaded(docker, identity)
@@ -276,13 +278,16 @@ def backup(data, settings, backups, instance):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices="preflight install init start stop backup update rollback status uninstall".split())
-    parser.add_argument("--internal", action="store_true", help="Operator verified the unsigned lab candidate")
+    parser.add_argument("action", choices="preflight install init start stop backup update rollback status uninstall upgrade recover".split())
     args = parser.parse_args()
-    require(args.internal and sys.platform == "linux" and os.uname().machine == "x86_64"
-            and os.geteuid() == 0, "Use only in an authorized Ubuntu amd64 lab with --internal")
+    managed = args.action in ("upgrade", "recover")
+    require(sys.platform == "linux" and os.uname().machine == "x86_64"
+            and os.geteuid() == 0, "Run as root on Ubuntu amd64")
     os.umask(0o077)
     os.chdir(HERE)
+    sys.path.insert(0, str(HERE))
+    import upgrade
+    upgrade.verify_installed(HERE)
     regular(ENV)
     values = config(ENV)
     data, backups = (Path(values[k]) for k in ("OB_DATA_DIR", "OB_BACKUP_DIR"))
@@ -318,12 +323,14 @@ def main():
                 and "OFFICEBRIDGE_INSTANCE="+instance in cfg["Env"]
                 and any(m["Source"] == str(data) and m["Destination"] == "/data"
                         for m in existing["Mounts"]), "Compose project collision")
+    if managed:
+        upgrade.run(action, docker, values, data, backups, image_ids=ids.split())
+        return
     if ids and action in ("install", "init"):
         raise SystemExit("Existing containers. Use the reviewed update procedure.")
     if action in ("status", "stop", "uninstall"):
         compose({"status":"ps", "stop":"stop", "uninstall":"down"}[action])
         return
-    subprocess.run(["sha256sum", "--check", "--strict", "SHA256SUMS"], check=True, env=env)
     image_dir = Path(docker("info", "--format", "{{.DockerRootDir}}", capture=True))
     require(image_dir.is_absolute(), "Unknown Docker storage")
     capacity(values, data, backups, image_dir, ENV.parent, Path("image.tar").stat().st_size)

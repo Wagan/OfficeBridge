@@ -43,6 +43,13 @@
 <div id="crumbs" class="row"></div>
 <div id="list"></div>
 <div id="settings" hidden>
+<h2 data-i18n="update.title"></h2>
+<div class="row"><label><input id="preview" type="checkbox"> <span data-i18n="update.preview"></span></label>
+<button id="checkUpdate" data-i18n="update.check"></button></div>
+<p id="updateResult" role="status"></p>
+<div id="upgrade" hidden><a id="releasePage" target="_blank" rel="noreferrer" data-i18n="update.notes"></a>
+<p data-i18n="update.command"></p>
+<code>sudo /opt/officebridge/current/manage.sh upgrade</code></div>
 <h2 data-i18n="web.users"></h2>
 <form id="create" class="row"><input name="login" required data-placeholder="web.login" data-aria="web.login">
 <input name="password" type="password" minlength="12" maxlength="128" required autocomplete="new-password" data-placeholder="web.hint" data-aria="web.new_password">

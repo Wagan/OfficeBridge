@@ -3,6 +3,8 @@
 # Email: vagan@magnetoring.am
 # Date: 16.12.2026
 import asyncio
+from asyncio import Lock
+import officebridge_updates as updates
 import hmac
 import logging
 from contextlib import asynccontextmanager, suppress
@@ -262,6 +264,24 @@ def application(path, quota=512*MIB, max_file=32*MIB):
     @app.exception_handler(HTTPException)
     async def application_error(request, exc):
         return problem(exc.detail, exc.status_code)
+
+    update_lock = Lock()
+
+    @app.post("/api/updates")
+    async def check_updates(request: Request, preview: bool = False):
+        with transaction(path) as db:
+            identity(db, request, admin=True)
+        check(not update_lock.locked(), "update.unavailable", 429)
+        tag = "server-v" + COMPONENT["version"]
+        if COMPONENT.get("build"):
+            tag += "-" + COMPONENT["build"]
+        async with update_lock:
+            try:
+                release = await asyncio.to_thread(updates.discover, "server", tag, preview)
+            except updates.UpdateError as error:
+                return problem(str(error), 503)
+        return {"installed": tag, "tag": release["tag"] if release else None,
+                "bytes": release["bytes"] if release else 0}
 
     @app.get("/api/compatibility")
     async def compatibility(request: Request):

@@ -67,13 +67,13 @@ Test denial of unauthenticated access, revocation, invalid certificates, unsafe 
 
 ## Stage 3.1. Builds, installation and updates
 
-**In progress.** Agent 0.1.0 passed initial installation on a separate Windows 11 computer. The [packaging report](STAGE_3_1_REPORT.md) records the original Server 0.1.0 build, rc2 and rc3, with 211 passing tests at rc2 and 217 at rc3. The Ubuntu VPS trial demonstrated [updates and rollback](VPS_UPDATE_REPORT.md) with explicit selection of the earlier image. Authenticated `GET /api/compatibility` is implemented. Complete native rollback selection, the remaining installed-agent transfer and recovery checks, compatibility enforcement, update, uninstall, reinstall, rollback, actual startup at sign-in, artifact signing and verification of authenticity and rejection of untrusted packages.
+**In progress.** Agent 0.1.0 passed initial installation on a separate Windows 11 computer. The [packaging report](STAGE_3_1_REPORT.md) records the original Server 0.1.0 build, rc2 and rc3, with 211 passing tests at rc2 and 217 at rc3. The Ubuntu VPS trial demonstrated [updates and rollback](VPS_UPDATE_REPORT.md) with explicit selection of the earlier image. Authenticated `GET /api/compatibility` is implemented. Complete native rollback selection, the remaining installed-agent transfer and recovery checks, compatibility enforcement, update, uninstall, reinstall, rollback, the remaining disabled-startup check, artifact signing and verification of authenticity and rejection of untrusted packages.
 
 1. Separate development and operating environments. Package the Windows agent as a standalone application with an installer. Prefer PyInstaller and Inno Setup. Installation and use must require no Python, Git or Codex on the user's PC.
 2. Build Docker images for the server and provide installation and update scripts with instructions. Store user data and settings separately from installed software.
 3. Version the server and agent independently. Document supported API combinations and check compatibility before switching versions. Prepare stable releases for distribution through GitHub Releases.
 4. Verify package authenticity and integrity before applying an update. In v0.1, users may initiate updates manually. Preserve files, settings, tokens, certificates and synchronization state. Back up before data migrations and document safe rollback to a compatible earlier version.
-5. **Required before v0.1 release.** Verify actual Windows agent startup at sign-in in an isolated Windows environment. Confirm one automatic launch, offline recovery and no launch after disabling the setting and signing in again.
+5. **Required before v0.1 release.** LAB 012 confirmed automatic startup of Agent 0.1.2 RC1 at Windows sign-in and automatic reconnection and synchronization once the server became available. Startup remained enabled through the restart. The author then disabled it, saved settings, closed the agent and stopped the server. Confirm no launch at the next planned restart and sign-in.
 
 **Acceptance.** Test first installation, an update of each component and rollback in an isolated environment. Check that the installer works without development tools and that the server installation scripts work with the supplied images. Confirm rejection of corrupted or untrusted packages and incompatible API combinations. Verify backups, retained credentials, file checksums and continued synchronization after upgrading and rolling back.
 
@@ -90,11 +90,11 @@ A 64 MiB Internet round trip and a 128 MiB download passed. The 90-second server
 ## Preliminary roadmap after v0.1
 
 - **v0.1.1 · Stage 5S** covers [storage and recycle bin management](STAGE_5_STORAGE_PLAN.md), quota warnings and practical upgrade trials. The local agent bin interface is deferred to a separate task. These trials extend the installation, update and rollback checks required for v0.1. The suffix distinguishes this maintenance work from Stage 5 in Specification 1.2, which remains reserved for PDF printing.
-- **v0.1.2** will cover new version discovery and a simpler operator-controlled update process for the server and agent. Keep authenticity, compatibility, backup and rollback safeguards in place.
+- **v0.1.2 · Simplified Component Updates — in progress.** Version discovery and user-initiated updates are implemented for the server and agent with authenticity, compatibility, backup and rollback safeguards. The author and architect accepted [Windows Agent updates in LAB 012](STAGE_0_1_2_UPDATE_PLAN.md#manual-acceptance-results). All five checks passed, including cancellation, synchronization resumption and rollback. The additional sign-in result and remaining check are recorded in Stage 3.1. Live GitHub delivery and public installer validation remain open. The [approved pilot plan](STAGE_0_1_2_UPDATE_PLAN.md#server-pilot-acceptance) schedules Server 0.1.1 RC1 to 0.1.2 RC1 on the existing VPS in a separately authorized maintenance window. Block writes, verify one offline OfficeBridge backup and retain the previous build for safe rollback. Keep the automated failure results without injecting faults on pilot data. Verify the subsequent one-command update at the actual v0.1.3 release.
 - **v0.1.3** will explore WebDAV integration with Windows File Explorer, including mapping the shared folder as a network drive.
 - **v0.2.0** will introduce remote PDF printing through the web interface as described in Stage 5.
 
-These are roadmap items. The current v0.1 workflow remains manual.
+Updates remain manually initiated. The 0.1.3 RC1 label used in LAB 012 identifies a test candidate only.
 
 ## Commercial direction
 

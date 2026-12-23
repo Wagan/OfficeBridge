@@ -27,7 +27,7 @@ from officebridge_i18n import translate
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "dist/OfficeBridgeAgent"
 BINARY = "OfficeBridgeAgent.exe"
-VERSION = desktop.VERSION
+VERSION = "0.1.0"  # Immutable historical installer fixture
 SETUP = ROOT / f"dist/release/OfficeBridge-Agent-{VERSION}-win-x64-Setup.exe"
 artifact = pytest.mark.skipif(os.getenv("OFFICEBRIDGE_CHECK_PACKAGE") != "1",
                               reason="Build the Windows candidate first")
@@ -106,7 +106,7 @@ def test_payload():
     }.items():
         assert hashlib.sha256((internal / relative).read_bytes()).hexdigest() == expected
     assert json.loads((internal / "packaging/release/components.json").read_bytes())["agent"] == (
-        json.loads((ROOT / "packaging/release/components.json").read_bytes())["agent"])
+        {"version": VERSION, "api_min": 1, "api_max": 1})
     for p in APP.rglob("*"):
         assert not p.is_symlink() and not p.is_junction()
         assert p.name.lower() not in {"settings.json", "state.json", ".officebridge", "pending",

@@ -83,11 +83,36 @@ function button(label, fn, cls) {
   b.onclick = action(fn);
   return b;
 }
+let updateInfo;
+function renderUpdate() {
+  const info = updateInfo;
+  el("upgrade").hidden = !info?.tag;
+  el("updateResult").textContent = info ? t(info.tag ? "update.offer" : "update.current",
+    {...info, size:size(info.bytes)}) : "";
+  if (info?.tag) el("releasePage").href = "https://github.com/Wagan/OfficeBridge/releases/tag/" + info.tag;
+}
+el("preview").onchange = () => { updateInfo = null; renderUpdate(); };
+el("checkUpdate").onclick = action(async () => {
+  const check = el("checkUpdate"), preview = el("preview");
+  check.disabled = preview.disabled = true;
+  preview.onchange();
+  el("updateResult").textContent = t("update.wait");
+  try {
+    const info = await api("updates?preview=" + preview.checked, {});
+    if (state?.admin) updateInfo = info;
+  } finally {
+    check.disabled = preview.disabled = false;
+    renderUpdate();
+  }
+});
 let stateRequest = 0;
 function loggedOut() {
   ++stateRequest;
   clearTimeout(retryTimer);
   state = null;
+  updateInfo = null;
+  el("preview").checked = false;
+  renderUpdate();
   parentId = null;
   tab = "files";
   el("workspace").hidden = el("account").hidden = true;
@@ -132,7 +157,7 @@ async function api(path, data, headers = {}) {
     const error = await r.json().catch(() => ({}));
     if (r.status !== 401 && superseded()) return;
     const key = error?.message_id;
-    if (typeof key === "string" && key.startsWith("error.") && Object.hasOwn(packs.en.messages, key))
+    if (typeof key === "string" && (key.startsWith("error.") || key.startsWith("update.")) && Object.hasOwn(packs.en.messages, key))
       throw problem(key, error.params || {});
     throw problem("web.http", {code:r.status});
   }
@@ -279,6 +304,7 @@ function render(languageOnly = false) {
   el("summary").textContent = t("web.summary", {used:size(state.used), quota:size(state.quota),
     limit:size(state.max_file), status});
   if (tab === "settings") {
+    renderUpdate();
     el("users").replaceChildren();
     for (const u of state.users) {
       const row = node("div","","item");
