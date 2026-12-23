@@ -23,8 +23,8 @@ import time
 MIB = 1024**2
 HERE = Path(__file__).resolve().parent
 ENV = Path("/etc/officebridge/server.env")
-VERSION = "0.1.0"
-BUILD = "rc3"
+VERSION = "0.1.1"
+BUILD = "rc1"
 TAG = f"officebridge-server:{VERSION}-{BUILD}"
 OCI = "application/vnd.oci.image."
 
@@ -49,6 +49,13 @@ def config(path):
         expected.add(key)
         value = values.setdefault(key, default)
         require(re.fullmatch("[0-9]{1,9}", value) and int(value) > 0, "Invalid " + key)
+    for key, default in (("OFFICEBRIDGE_TRASH_MB", "1024"), ("OFFICEBRIDGE_TRASH_DAYS", "30"),
+                         ("OFFICEBRIDGE_TRASH_AUTO", "0")):
+        expected.add(key)
+        value = values.setdefault(key, default)
+        valid = value in ("0", "1") if key.endswith("_AUTO") else (
+            re.fullmatch("[0-9]{1,9}", value) and int(value) > 0)
+        require(valid, "Invalid " + key)
     require(values.keys() == expected | {"OB_DATA_DIR", "OB_BACKUP_DIR", "OB_RESERVE_MB"},
             "Unexpected settings")
     require(re.fullmatch("[0-9a-f]{32}", values["OFFICEBRIDGE_INSTANCE"]), "Invalid instance ID")
@@ -197,7 +204,8 @@ def prepare_image(action, docker, compose, data, instance):
         path = data / "officebridge.db"
         regular(path)
         with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)) as db:
-            require(db.execute("PRAGMA user_version").fetchone() == (1,), "Incompatible schema")
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            require(version == 2 or (version == 1 and action == "update"), "Incompatible schema")
     if action in ("install", "update", "rollback"):
         docker("image", "load", "--input", "image.tar")
     if action != "preflight":
@@ -218,6 +226,15 @@ def prepare_transition(action, docker, compose, data, instance, settings, backup
         if action != "backup":
             # A long backup leaves time for another operator to change a mutable tag.
             verify_loaded(docker, identity)
+        if action == "update":
+            uri = (data / "officebridge.db").as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                previous = db.execute("PRAGMA user_version").fetchone()[0]
+            if previous == 1:
+                compose("run", "--rm", "--no-deps", "--pull", "never", "server", "--migrate")
+                verify_data(data, instance)
+                with closing(sqlite3.connect(uri, uri=True)) as db:
+                    require(db.execute("PRAGMA user_version").fetchone() == (2,), "Migration incomplete")
 
 
 def manifest(root):
@@ -230,7 +247,7 @@ def verify_data(root, instance):
         regular(root / item)
     require(not any(root.glob("officebridge.db-*")), "SQLite sidecars require offline review")
     with closing(sqlite3.connect((root / "officebridge.db").as_uri()+"?mode=ro", uri=True)) as db:
-        require(db.execute("PRAGMA user_version").fetchone() == (1,)
+        require(db.execute("PRAGMA user_version").fetchone() in ((1,), (2,))
                 and db.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
                 and not db.execute("PRAGMA foreign_key_check").fetchone(), "Database verification failed")
         for key, size, sha in db.execute("SELECT object_key,size,sha FROM entries WHERE folder=0"):

@@ -2,7 +2,7 @@
 # Company: Magnetoring LLC (Armenia)
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
-"""Explicit offline migration from Stage 1."""
+"""Offline BLOB conversion and upgrade of file-backed installations."""
 import argparse
 import hashlib
 import os
@@ -95,8 +95,64 @@ def migrate(directory):
     return backup
 
 
+def upgrade_locked(path):
+    """The package manager or upgrade_source has already verified a full snapshot."""
+    from . import store
+    objects.regular(path)
+    offline(path)
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        with db:
+            db.execute("BEGIN EXCLUSIVE")
+            integrity(db)
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version == 2:
+                return
+            if version not in (0, 1) or not db.execute("SELECT 1 FROM settings WHERE id=1").fetchone():
+                raise RuntimeError(translate("migration.integrity"))
+            for key, size, sha in db.execute("SELECT object_key,size,sha FROM entries WHERE folder=0"):
+                with objects.open_object(path.parent / "objects", key) as stream:
+                    if not objects.verify(stream, size, sha):
+                        raise RuntimeError(translate("migration.integrity"))
+            store.schema2(db, store.initial_policy(upgrade=True))
+            integrity(db)
+
+
+def upgrade_source(directory):
+    def manifest(base):
+        result = {}
+        for file in base.rglob("*"):
+            if file.is_symlink() or file.is_junction():
+                raise RuntimeError(translate("migration.integrity"))
+            if file.is_dir():
+                result[file.relative_to(base)] = None
+            elif file != base / "server.lock":
+                objects.regular(file)
+                result[file.relative_to(base)] = checksum(file)
+        return result
+
+    with objects.exclusive(directory):
+        path = directory / "officebridge.db"
+        offline(path)
+        objects.regular(path)
+        before = manifest(directory)
+        backup = Path(tempfile.mkdtemp(prefix="backup-schema1-", dir=directory.parent))
+        for name, digest in before.items():
+            dest = backup / name
+            if digest is None:
+                dest.mkdir(parents=True, exist_ok=True, mode=0o700)
+            else:
+                dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                shutil.copy2(directory/name, dest)
+        if before != manifest(backup) or before != manifest(directory):
+            raise RuntimeError(translate("migration.changed"))
+        upgrade_locked(path)
+        return backup
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help=translate("migration.directory"))
+    parser.add_argument("--schema2", action="store_true", help=translate("server.schema_upgrade"))
     args = parser.parse_args()
-    print(translate("migration.backup"), migrate(args.directory.resolve()))
+    print(translate("migration.backup"), (upgrade_source if args.schema2 else migrate)(args.directory.resolve()))

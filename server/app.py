@@ -4,6 +4,8 @@
 # Date: 16.12.2026
 import asyncio
 import hmac
+import logging
+from contextlib import asynccontextmanager, suppress
 import json
 import os
 import secrets
@@ -98,7 +100,8 @@ async def fields(request):
 
 
 class FileStream(StreamingResponse):
-    def __init__(self, file, row):
+    def __init__(self, file, row, finished):
+        self.finished = finished
         self.file = file
         super().__init__(iter(lambda: file.read(objects.CHUNK), b""),
                          media_type="application/octet-stream", headers={
@@ -109,6 +112,7 @@ class FileStream(StreamingResponse):
         try:
             await super().__call__(scope, receive, send)
         finally:
+            self.finished()
             objects.release(self.file)
 
 
@@ -144,12 +148,95 @@ async def receive_upload(request, obj, length, total, idle):
 
 def application(path, quota=512*MIB, max_file=32*MIB):
     total_timeout, idle_timeout = upload_timeouts()
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    attempts = []
-    uploading = False
     root = path.parent / "objects"
     with transaction(path) as db:
-        reserved = objects.reserved(root, db)
+        held = objects.reserved(root, db)
+    deferred = {}
+    uploading = False
+    downloads = 0
+
+    def reserved():
+        for item in list(deferred):
+            if not os.path.lexists(item):
+                del deferred[item]
+        return held + sum(deferred.values())
+
+    def dispose(removed):
+        failed = False
+        for item, receipt, length in removed:
+            objects.discard(item)
+            if os.path.lexists(item):
+                deferred[item] = length
+                failed = True
+            else:
+                objects.discard(receipt)
+        if failed:
+            with transaction(path) as db:
+                log(db, "[system]", "audit.deferred")
+        return not failed
+
+    async def cleanup(request=None, data=None):
+        automatic = request is None
+        completed = 0
+        current = None
+        now = int(time.time())
+        while True:
+            try:
+                with transaction(path) as db:
+                    if automatic:
+                        if uploading or downloads:
+                            break
+                        choice = store.next_purge(db, now)
+                        if not choice:
+                            break
+                        key, action = choice
+                        actor = "[system]"
+                    else:
+                        actor = identity(db, request, admin=True)["login"]
+                        if current is None:
+                            expected(db, request)
+                            check(data.get("confirm") == "empty", "error.confirm")
+                        check(not uploading, "error.upload_busy", 429)
+                        row = db.execute("SELECT id FROM entries WHERE trash=id ORDER BY id LIMIT 1").fetchone()
+                        if not row:
+                            break
+                        key, action = row[0], "audit.empty"
+                    if current is not None:
+                        check(revision(db) == current, "error.changed", 409)
+                    removed = store.purge(db, root, key, actor, action)
+                    current = revision(db)
+                completed += 1
+                if not dispose(removed):
+                    return {"completed": completed, "partial": True}
+            except (HTTPException, OSError, sqlite3.Error):
+                if not completed:
+                    raise
+                return {"completed": completed, "partial": True}
+            await asyncio.sleep(0)
+        return {"completed": completed, "partial": False}
+
+    async def schedule():
+        while True:
+            await asyncio.sleep(3600)
+            try:
+                if (await cleanup())["partial"]:
+                    logging.warning(translate("web.partial"))
+            except (HTTPException, OSError, sqlite3.Error):
+                logging.exception(translate("web.partial"))
+
+    @asynccontextmanager
+    async def lifespan(app):
+        task = asyncio.create_task(schedule())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+    app.state.cleanup = cleanup
+    attempts = []
 
     @app.middleware("http")
     async def security(request: Request, call_next):
@@ -181,7 +268,7 @@ def application(path, quota=512*MIB, max_file=32*MIB):
         with transaction(path) as db:
             identity(db, request, agent=True)
         return {"server_version": COMPONENT["version"], "api_min": COMPONENT["api_min"],
-                "api_max": COMPONENT["api_max"], "schema_version": 1}
+                "api_max": COMPONENT["api_max"], "schema_version": 2}
 
     @app.get("/locales")
     async def locales():
@@ -226,13 +313,15 @@ def application(path, quota=512*MIB, max_file=32*MIB):
             user = identity(db, request, agent=True)
             config = db.execute("SELECT * FROM settings").fetchone()
             result = dict(login=user["login"], admin=bool(user["admin"]), revision=config["revision"],
-                          seen=config["seen"], registered=bool(config["token"]), used=store.used(db) + reserved,
+                          seen=config["seen"], registered=bool(config["token"]), **store.storage(db, quota, reserved()),
                           quota=quota, max_file=min(max_file, quota))
             result["entries"] = [dict(r) for r in db.execute("""SELECT id,parent,name,folder,
-                sha,modified,trash,size FROM entries
+                sha,modified,trash,size,deleted_at FROM entries
                 WHERE trash IS NULL OR (trash=id AND ?) ORDER BY folder DESC,folded""",
                 (not request.headers.get("authorization"),))]
             if user["admin"]:
+                result["policy"] = dict(mb=config["trash_mb"], days=config["trash_days"],
+                                        auto=bool(config["trash_auto"]))
                 result["users"] = [dict(r) for r in db.execute("SELECT id,login,admin,active FROM users")]
                 result["events"] = [event_record(r) for r in db.execute("SELECT * FROM events ORDER BY id DESC LIMIT 100")]
             return result
@@ -245,7 +334,14 @@ def application(path, quota=512*MIB, max_file=32*MIB):
             row = entry(db, key)
             check(not row["folder"], "error.folder")
             check(sha is None or sha == row["sha"], "error.version", 409)
+        nonlocal downloads
+
+        def finished():
+            nonlocal downloads
+            downloads -= 1
+
         file = objects.open_object(root, row["object_key"])
+        downloads += 1
         try:
             check(await asyncio.to_thread(objects.verify, file, row["size"], row["sha"]),
                   "error.integrity", 500)
@@ -253,8 +349,9 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                 user = identity(db, request, agent=True)
                 check(entry(db, key)["object_key"] == row["object_key"], "error.version", 409)
                 log(db, user["login"], "audit.download", row["name"])
-            return FileStream(file, row)
+            return FileStream(file, row, finished)
         except BaseException:
+            finished()
             objects.release(file)
             raise
 
@@ -265,7 +362,7 @@ def application(path, quota=512*MIB, max_file=32*MIB):
         with transaction(path) as db:
             identity(db, request, agent=True)
             expected(db, request)
-            limit = min(max_file, quota - store.used(db) - reserved)
+            limit = min(max_file, quota - store.used(db) - reserved())
         check(not uploading, "error.upload_busy", 429)
         name = store.valid_name(unquote(request.headers.get("x-name", "")))
         length = request.headers.get("content-length", "")
@@ -286,12 +383,13 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                 with transaction(path) as db:
                     user = identity(db, request, agent=True)
                     expected(db, request)
-                    check(store.used(db) + reserved + obj.size <= quota, "error.quota", 413)
+                    check(store.used(db) + reserved() + obj.size <= quota, "error.quota", 413)
                     if replace:
                         old = entry(db, replace)
                         check(not old["folder"] and old["name"] == name and old["parent"] == (parent or None),
                               "error.target", 409)
                         old_key = old["object_key"]
+                        old_size = objects.regular(objects.location(root, old_key)).st_size
                         retired = objects.track(root, old_key, old["sha"])
                         db.execute("""UPDATE entries SET object_key=?,size=?,sha=?,modified=unixepoch()
                                       WHERE id=?""", (obj.key, obj.size, sha, replace))
@@ -304,9 +402,7 @@ def application(path, quota=512*MIB, max_file=32*MIB):
             objects.discard(published)
             if old_key:
                 previous = objects.location(root, old_key)
-                objects.discard(previous)
-                if not os.path.lexists(previous):
-                    objects.discard(retired)
+                dispose([(previous, retired, old_size)])
             return {"sha": sha}
         finally:
             if marker is not None and not os.path.lexists(obj.temp):
@@ -316,6 +412,8 @@ def application(path, quota=512*MIB, max_file=32*MIB):
     @app.post("/api/{op}")
     async def command(op: str, request: Request, response: Response):
         data = await fields(request)
+        if op == "empty_trash":
+            return await cleanup(request, data)
         removed = []
         key = data.get("id")
         name = data.get("name")
@@ -347,6 +445,12 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                 db.execute("UPDATE settings SET token=?,seen=NULL", (digest(token) if token else None,))
                 log(db, actor, "audit.issue" if token else "audit.revoke")
                 return {"token": token}
+            elif op == "trash_policy":
+                expected(db, request)
+                values = store.policy_values(data.get("mb"), data.get("days"), data.get("auto"))
+                db.execute("UPDATE settings SET trash_mb=?,trash_days=?,trash_auto=?", values)
+                advance(db)
+                log(db, actor, "audit.policy")
             elif op in actions:
                 expected(db, request)
                 if op in ("mkdir", "rename"):
@@ -358,25 +462,18 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                     row = entry(db, key, True)
                     check(row["trash"] == key and data.get("confirm") == row["name"],
                           "error.confirm")
-                    target = row["name"]
-                    # Keep independently deleted children recoverable.
-                    db.execute("""UPDATE entries SET parent=NULL WHERE trash!=?
-                               AND parent IN (SELECT id FROM entries WHERE trash=?)""", (key, key))
-                    removed = [(objects.location(root, r[0]), objects.track(root, *r)) for r in db.execute(
-                        "SELECT object_key,sha FROM entries WHERE trash=? AND folder=0", (key,))]
-                    db.execute("DELETE FROM entries WHERE trash=?", (key,))
+                    removed = store.purge(db, root, key, actor, "audit.purge")
                 else:
                     target = store.change(db, op, key, name)
                     if op == "rename":
                         target += " → " + name
-                advance(db)
-                log(db, actor, actions[op], target)
+                if op != "purge":
+                    advance(db)
+                    log(db, actor, actions[op], target)
             else:
                 raise HTTPException(404, "error.operation")
-        for item, receipt in removed:
-            objects.discard(item)
-            if not os.path.lexists(item):
-                objects.discard(receipt)
+        if removed and not dispose(removed):
+            return {"partial": True}
         return {}
 
     return app

@@ -94,21 +94,19 @@ def test_payload():
     internal = APP / "_internal"
     for relative in ("python312.dll", "tk86t.dll", "tcl86t.dll", "_ssl.pyd", "certifi/cacert.pem"):
         assert (internal / relative).is_file()
-    assert (internal / "packaging/release/components.json").read_bytes() == (
-        ROOT / "packaging/release/components.json").read_bytes()
-    packs = {p.name: p.read_bytes() for p in (ROOT / "locales").glob("*.json")}
-    assert {"en.json", "ru.json", "hy.json"} <= packs.keys()
-    frozen = {p.name: p.read_bytes() for p in (internal / "locales").iterdir()}
-    if frozen != packs:
-        # The accepted agent predates exactly two server-only rc3 keys.
-        assert hashlib.sha256(SETUP.read_bytes()).hexdigest() == (
-            "c2f81c44e01a1e12ef71a7aaa33de247ae562d6e1bd9835e5a55c39c4a376f54")
-        assert frozen.keys() == packs.keys()
-        for name, data in packs.items():
-            previous = json.loads(data)
-            for key in ("error.upload_timeout", "server.upload_timeouts"):
-                del previous["messages"][key]
-            assert json.loads(frozen[name]) == previous
+    # RC1 carries the original metadata and catalogs from 254272c.
+    assert hashlib.sha256(SETUP.read_bytes()).hexdigest() == (
+        "c2f81c44e01a1e12ef71a7aaa33de247ae562d6e1bd9835e5a55c39c4a376f54")
+    assert {p.name for p in (internal / "locales").iterdir()} == {"en.json", "ru.json", "hy.json"}
+    for relative, expected in {
+        "locales/en.json": "cdef309c5062cdcba5a909d2f26cd6772de95db30a57560f84a37aca8740346b",
+        "locales/ru.json": "4bb4342043f183e937d91fc04692ae334bb4efa48037dfad11a520cddbcd8648",
+        "locales/hy.json": "15243cc967d896d45c7c07392e3abd4c386c90f1097231de1a22048467263895",
+        "packaging/release/components.json": "9578459af7e4d4e3bb1170c3340a93ccaafc5602a5b7041c34ba35ffb389797e",
+    }.items():
+        assert hashlib.sha256((internal / relative).read_bytes()).hexdigest() == expected
+    assert json.loads((internal / "packaging/release/components.json").read_bytes())["agent"] == (
+        json.loads((ROOT / "packaging/release/components.json").read_bytes())["agent"])
     for p in APP.rglob("*"):
         assert not p.is_symlink() and not p.is_junction()
         assert p.name.lower() not in {"settings.json", "state.json", ".officebridge", "pending",

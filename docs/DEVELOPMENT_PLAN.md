@@ -4,7 +4,7 @@ Project author — Vagan Sarukhanov
 
 Basis — [Technical specification, revision 1.2](SPECIFICATION.md), with the architectural additions agreed on 18.12.2026.
 
-**Status.** The original v0.1 plan was submitted for approval and subsequently accepted. Stages 1, 1.1, 2, 2.1 and 3 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. Stage 3.1 has not started and requires separate authorization.
+**Status.** The original v0.1 plan was submitted for approval and subsequently accepted. Stages 1, 1.1, 2, 2.1 and 3 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. Stage 3.1 and Stage 4 acceptance remain open. The first [pre-releases](STAGE_3_1_REPORT.md#pre-release-source-references) are available and the pilot is underway. The [Stage 5S pilot upgrade](STAGE_5_STORAGE_PLAN.md#pilot-upgrade) to Server 0.1.1 RC1 was accepted along with the visual web interface review. Automatic cleanup was initially off after migration and was subsequently enabled in the pilot. Undated entries stay protected. See the [pre-release record](STAGE_5_STORAGE_PLAN.md#pilot-acceptance-and-pre-release). The Windows agent remains at 0.1.0.
 
 **Goal.** Provide a small office with bidirectional file exchange between one shared Windows folder and several users' browsers. A single agent initiates HTTPS connections to the server. No inbound ports are needed on the office PC.
 
@@ -89,12 +89,16 @@ A 64 MiB Internet round trip and a 128 MiB download passed. The 90-second server
 
 ## Preliminary roadmap after v0.1
 
-- **v0.1.1** will cover storage management, management of the server and local recycle bins, warnings as storage approaches its quota and practical upgrade trials. These trials extend the installation, update and rollback checks required for v0.1.
+- **v0.1.1 · Stage 5S** covers [storage and recycle bin management](STAGE_5_STORAGE_PLAN.md), quota warnings and practical upgrade trials. The local agent bin interface is deferred to a separate task. These trials extend the installation, update and rollback checks required for v0.1. The suffix distinguishes this maintenance work from Stage 5 in Specification 1.2, which remains reserved for PDF printing.
 - **v0.1.2** will cover new version discovery and a simpler operator-controlled update process for the server and agent. Keep authenticity, compatibility, backup and rollback safeguards in place.
 - **v0.1.3** will explore WebDAV integration with Windows File Explorer, including mapping the shared folder as a network drive.
 - **v0.2.0** will introduce remote PDF printing through the web interface as described in Stage 5.
 
 These are roadmap items. The current v0.1 workflow remains manual.
+
+## Commercial direction
+
+Explore GitHub Sponsors and voluntary contributions to support development. Offer paid support for installation, upgrades and ongoing maintenance. Evaluate **OfficeBridge Cloud** as an optional hosted service alongside self-hosting. Scope, pricing, service commitments and handling of customer data require separate decisions. The Apache 2.0 license remains unchanged. This roadmap does not enable payments, enroll the project in a program or authorize implementation.
 
 ## Stage 5. v0.2 — remote PDF printing
 

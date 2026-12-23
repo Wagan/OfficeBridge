@@ -20,6 +20,22 @@
 <section>
 <div class="row"><h1 id="title"></h1><button id="refresh" data-i18n="web.refresh"></button></div>
 <div id="summary"></div>
+<div id="storage">
+<svg id="capacity" width="100%" height="12" aria-hidden="true"></svg>
+<div class="row" id="breakdown"></div>
+<div id="quotaWarning" role="status" hidden></div>
+</div>
+<div id="binControls" hidden>
+<form id="policy" class="row">
+<label><span data-i18n="web.bin_limit"></span> <input type="number" id="binLimit" min="1" max="999999999" required></label>
+<label><span data-i18n="web.bin_days"></span> <input type="number" id="binDays" min="1" max="999999999" required></label>
+<label><input id="binAuto" type="checkbox"> <span data-i18n="web.bin_auto"></span></label>
+<button class="primary" data-i18n="web.bin_save"></button>
+</form>
+<p class="meta" data-i18n="web.bin_policy"></p>
+<p id="protected" hidden></p>
+<button id="emptyTrash" data-i18n="web.bin_empty"></button>
+</div>
 <div id="actions" class="row">
 <button id="send" class="primary" data-i18n="web.upload"></button><input id="picker" type="file" hidden>
 <button id="folder" data-i18n="web.mkdir"></button><button id="empty" data-i18n="web.new_file"></button>

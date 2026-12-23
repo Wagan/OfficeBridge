@@ -94,7 +94,10 @@ function loggedOut() {
   el("signin").hidden = false;
   el("secret").value = "";
   el("create").reset();
-  for (const id of ["list","users","crumbs","summary","who"]) el(id).replaceChildren();
+  el("policy").reset();
+  el("binControls").hidden = true;
+  el("quotaWarning").hidden = true;
+  for (const id of ["list","users","crumbs","summary","who","capacity","breakdown","protected","quotaWarning"]) el(id).replaceChildren();
 }
 let retryTimer;
 function reconnect() {
@@ -154,8 +157,9 @@ async function refresh() {
   render();
 }
 async function change(op, data = {}) {
-  await api(op, data);
+  const result = await api(op, data);
   await refresh();
+  if (result?.partial) notice(problem("web.partial"));
 }
 function download(item) {
   const a = document.createElement("a");
@@ -184,7 +188,8 @@ function fileRow(item) {
   const row = node("div", "", "item");
   const title = item.folder ? "📁 " + item.name : item.name;
   if (item.trash) {
-    row.append(node("span",title),button(t("web.restore"), async () => {
+    const stamp = item.deleted_at ? date(item.deleted_at) : t("web.undated");
+    row.append(node("span",title + " · " + stamp),button(t("web.restore"), async () => {
       const name = prompt(t("web.restore_name"), item.name);
       if (name) await change("restore", {id:item.id, name});
     }));
@@ -206,7 +211,55 @@ function fileRow(item) {
   }));
   return row;
 }
+function renderStorage(languageOnly) {
+  const bar = el("capacity"), legend = el("breakdown");
+  bar.replaceChildren();
+  legend.replaceChildren();
+  let offset = 0;
+  for (const key of ["working","trash_bytes","reserved","available"]) {
+    const bytes = state[key];
+    const part = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    const width = 100 * bytes / Math.max(state.quota, state.used);
+    part.setAttribute("class", key);
+    part.setAttribute("x", offset + "%");
+    part.setAttribute("width", width + "%");
+    part.setAttribute("height", "100%");
+    bar.append(part);
+    offset += width;
+    legend.append(node("span", t("web." + key) + " " + size(bytes), key));
+  }
+  const warning = el("quotaWarning");
+  warning.hidden = !state.warning;
+  warning.dataset.level = state.warning;
+  warning.textContent = state.warning === 100 ? t("web.full") :
+    t("web.threshold", {level: state.warning});
+  const controls = el("binControls");
+  controls.hidden = !state.admin || tab !== "trash";
+  if (controls.hidden) return;
+  if (!languageOnly) {
+    el("binLimit").value = state.policy.mb;
+    el("binDays").value = state.policy.days;
+    el("binAuto").checked = state.policy.auto;
+  }
+  el("protected").hidden = !state.protected_roots;
+  el("protected").textContent = t("web.protected",
+    {count: state.protected_roots, size:size(state.protected_bytes)});
+  el("emptyTrash").disabled = !state.trash_roots;
+}
+el("policy").onsubmit = action(async () => {
+  const auto = el("binAuto").checked;
+  if (auto && !confirm(t("web.confirm_auto"))) return;
+  await change("trash_policy", {mb:el("binLimit").value, days:el("binDays").value,
+    auto:auto ? "1" : "0"});
+  notice(problem("web.bin_saved"));
+});
+el("emptyTrash").onclick = action(async () => {
+  if (confirm(t("web.confirm_empty", {count:state.trash_roots, size:size(state.trash_bytes)})))
+    await change("empty_trash", {confirm:"empty"});
+});
+
 function render(languageOnly = false) {
+  renderStorage(languageOnly);
   el("who").textContent = state.login + " · " + t(state.admin ? "web.admin" : "web.user");
   const list = el("list");
   list.replaceChildren();
@@ -238,7 +291,7 @@ function render(languageOnly = false) {
   }
   if (tab === "events") {
     for (const e of state.events) list.append(node("div",
-      [date(e.stamp), e.actor === packs.ru?.messages["web.actor"] ? t("web.actor") : e.actor,
+      [date(e.stamp), e.actor === "[system]" ? t("web.system") : e.actor === packs.ru?.messages["web.actor"] ? t("web.actor") : e.actor,
        e.action_id && Object.hasOwn(packs.en.messages, e.action_id) ? t(e.action_id) : e.action, e.target].filter(Boolean).join(" · "), "item"));
     return;
   }

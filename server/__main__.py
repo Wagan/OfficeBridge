@@ -48,7 +48,7 @@ def certificate(directory):
     return cert, key
 
 
-def check_installation(directory, path, instance):
+def check_installation(directory, path, instance, migrating=False):
     marker = directory / "instance"
     cert, key = directory / "localhost.crt", directory / "localhost.key"
     for item in (path, marker, cert, key):
@@ -66,7 +66,7 @@ def check_installation(directory, path, instance):
             objects.regular(sidecar)
     # Open an existing database only. Allow SQLite to recover a hot journal.
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True)) as db:
-        if (db.execute("PRAGMA user_version").fetchone()[0] != 1
+        if (db.execute("PRAGMA user_version").fetchone()[0] not in ((1, 2) if migrating else (2,))
                 or not db.execute("SELECT 1 FROM users WHERE active=1 AND admin=1").fetchone()):
             raise SystemExit(translate("migration.integrity"))
 
@@ -75,7 +75,7 @@ def main(mode=None):
     # The container does not inherit the host management shell's umask.
     if os.name == "posix":
         os.umask(0o077)
-    if mode not in (None, "--init", "--serve"):
+    if mode not in (None, "--init", "--serve", "--migrate"):
         raise SystemExit(translate("launch.server"))
     directory = Path(os.environ.get("OFFICEBRIDGE_DATA", Path(__file__).resolve().parents[1] / "data"))
     instance = os.getenv("OFFICEBRIDGE_INSTANCE", "")
@@ -98,10 +98,13 @@ def main(mode=None):
             with warnings.catch_warnings():
                 warnings.simplefilter("error", getpass.GetPassWarning)
                 run(directory, path, port, quota, maximum, mode)
-            with store.transaction(path) as db:
-                db.execute("PRAGMA user_version=1")
             with (directory / "instance").open("x", encoding="ascii") as marker:
                 marker.write(instance)
+            return
+        if mode == "--migrate":
+            from .migrate import upgrade_locked
+            check_installation(directory, path, instance, migrating=True)
+            upgrade_locked(path)
             return
         if mode == "--serve":
             check_installation(directory, path, instance)

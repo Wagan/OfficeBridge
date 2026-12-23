@@ -49,7 +49,7 @@ See the [technical specification, revision 1.2](docs/SPECIFICATION.md) and [deve
 
 ## Current status
 
-**Pilot operation has started.** [Server 0.1.0 rc3](docs/STAGE_3_1_REPORT.md#rc3-deployment) is running on the VPS. A 128 MiB Internet upload and download succeeded with matching SHA-256 digests. Installed Windows Agent 0.1.0 completed the initial synchronization of about 1.1 GiB of office files. The first user is participating and feedback collection is underway. All 217 rc3 automated tests passed. Stable release acceptance is still open.
+**Pilot operation has started.** The pilot VPS now runs [Server 0.1.1 RC1](docs/STAGE_5_STORAGE_PLAN.md#pilot-upgrade). Automatic cleanup was enabled after the upgrade. It defaults to off on migration. The pilot began with [Server 0.1.0 rc3](docs/STAGE_3_1_REPORT.md#rc3-deployment). A 128 MiB Internet upload and download succeeded with matching SHA-256 digests. Installed Windows Agent 0.1.0 completed the initial synchronization of about 1.1 GiB of office files. The first user is participating and feedback collection is underway. All 217 rc3 automated tests passed. Stable release acceptance is still open.
 
 [Server 0.1.0 RC3](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.1.0-rc3) · [Agent 0.1.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.1.0-rc1)
 
@@ -84,6 +84,14 @@ Run migration only with the server stopped. Supply the directory containing `off
 ```
 
 The command changes only the specified directory. It creates a backup of the original database under `backup-stage1-…` and a new `objects` directory. Before applying it to live data, check free space and review the verification and rollback procedures in the [report](docs/STAGE_1_1_REPORT.md). A fresh installation does not require migration.
+
+## Server 0.1.1 development sources
+
+The server requires schema 2 and retains API generation 1 for Agent 0.1.0. Stop the old server. For an existing file-backed source installation, follow the [offline upgrade plan](docs/STAGE_5_STORAGE_PLAN.md#offline-upgrade-paths) on an isolated copy first. Use the command below after any required Stage 1 BLOB conversion. The migration verifies a sibling backup before changing SQLite. Automatic cleanup stays off after upgrade until an administrator enables it. Fresh source installs default to hourly cleanup, 1,024 MiB and 30 days. The oldest dated folders can be deleted in full before 30 days if the bin exceeds its limit.
+
+```powershell
+.\.venv\Scripts\python.exe -m server.migrate .\private\test-copy --schema2
+```
 
 ## Local startup
 

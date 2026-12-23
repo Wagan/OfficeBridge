@@ -20,6 +20,7 @@ def legacy_db(tmp_path):
     path = tmp_path / "officebridge.db"
     shutil.copyfile(seed / path.name, path)
     with store.transaction(path) as db:
+        db.execute("DROP INDEX trash_objects")
         db.execute("ALTER TABLE entries DROP COLUMN object_key")
         db.execute("ALTER TABLE entries DROP COLUMN size")
         db.execute("ALTER TABLE entries ADD COLUMN content BLOB")

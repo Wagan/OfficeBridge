@@ -34,3 +34,19 @@ small{color:#086c64;font-weight:bold;letter-spacing:1.6px}
 @media(max-width:600px){.item>:first-child{flex-basis:100%}button{font-size:14px}header{gap:14px}}
 h1,h2,button,header{overflow-wrap:anywhere}
 #language{cursor:pointer;max-width:100%}
+#storage,#binControls{margin:16px 0}
+#capacity{display:block;border-radius:6px;margin-bottom:8px;background:#dce6ef}
+#breakdown{font-size:14px;column-gap:20px}
+#breakdown span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--tone)}
+#capacity rect{fill:var(--tone)}
+.working{--tone:#126ca3}
+.trash_bytes{--tone:#c26a14}
+.reserved{--tone:#755198}
+.available{--tone:#dce6ef}
+#quotaWarning,#protected{margin-top:10px;border-radius:8px;padding:8px 12px;color:#793c00;background:#fff2cb}
+#quotaWarning[data-level="90"]{background:#ffdfbf}
+#quotaWarning[data-level="100"]{background:#ffe0e0;color:#8f1010}
+#binControls{border-top:1px solid #dfe6ee;padding-top:16px}
+#policy input[type=number]{width:9em}
+#emptyTrash{color:#a12727}
+button:disabled{opacity:.55;cursor:default}
