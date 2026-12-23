@@ -42,11 +42,12 @@ Read [README.md](README.md) and [docs/SPECIFICATION.md, revision 1.2](docs/SPECI
 
 - Work on one approved stage at a time, starting with v0.1. Do not implement later stages or versions without approval. Keep the architecture compact and justify any additional complexity.
 - The author authorizes work and confirms transitions. The architect reviews technical decisions and results with the author. Codex implements the approved scope, checks the results and reports back. A roadmap entry alone does not authorize implementation.
-- Before making changes, check Git status, existing files and tests. Propose a short plan and wait for approval.
+- Group logically related operations into one engineering task. Check Git status, existing files and tests before editing. Outline the plan and complete the approved task without requesting intermediate approval for routine steps.
 - Use documented APIs and supported libraries. Justify every new dependency.
 - Preserve other contributors' changes and avoid destructive commands.
-- Only Codex performs project commits and pushes. Each operation requires separate authorization from the author covering that operation and the agreed English commit message. Approval of a stage does not authorize a commit or push.
-- After implementation, run the relevant automated tests. Report commands, results, changed files and remaining limitations. Distinguish verified results from assumptions.
+- Only Codex performs project commits and pushes. The author may authorize both together in one task with an agreed English commit message. Perform only the operations explicitly authorized. Stage approval alone does not authorize either operation.
+- Match testing to the risks of the change. Run relevant automated tests after implementation. Repeat a successful check only for a concrete reason, such as a change that could invalidate its result. Preserve all required safeguards for operational data.
+- Report commands, results, changed files and remaining limitations. Distinguish verified results from assumptions. Record noncritical findings without delaying development or release.
 - Save lengthy reports in files. Limit terminal output to a brief Russian summary of at most ten lines.
 - Update the README whenever installation or launch procedures change.
 
@@ -63,4 +64,4 @@ Develop and test locally first. Obtain separate authorization from the author be
 
 Stage 3.1 separates development from operation. Keep programs separate from data and settings. Verify package authenticity, integrity and API compatibility before updating. Back up data before migration and test rollback to a compatible release. Updates may be started manually in v0.1.
 
-Proceed to the next step only after the author's confirmation.
+Obtain the author's confirmation before expanding the agreed scope or moving to a new stage. Production access, software installation, network service changes and release publication require explicit authorization.
