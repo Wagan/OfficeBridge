@@ -303,6 +303,9 @@ function render(languageOnly = false) {
     t("web.seen", {date:date(state.seen)}) : t("web.waiting");
   el("summary").textContent = t("web.summary", {used:size(state.used), quota:size(state.quota),
     limit:size(state.max_file), status});
+  el("dav").hidden = tab !== "files" || (!state.webdav && !state.admin);
+  el("davHelp").textContent = t(state.webdav ? "web.dav_map" : "web.dav_off");
+  el("davUrl").textContent = state.webdav ? location.origin + "/dav/" : "";
   if (tab === "settings") {
     renderUpdate();
     el("users").replaceChildren();

@@ -49,9 +49,9 @@ See the [technical specification, revision 1.2](docs/SPECIFICATION.md) and [deve
 
 ## Current status
 
-**Pilot operation has started.** The pilot VPS now runs [Server 0.1.1 RC1](docs/STAGE_5_STORAGE_PLAN.md#pilot-upgrade). Automatic cleanup was enabled after the upgrade. It defaults to off on migration. The pilot began with [Server 0.1.0 rc3](docs/STAGE_3_1_REPORT.md#rc3-deployment). A 128 MiB Internet upload and download succeeded with matching SHA-256 digests. Installed Windows Agent 0.1.0 completed the initial synchronization of about 1.1 GiB of office files. The first user is participating and feedback collection is underway. All 217 rc3 automated tests passed. Stable release acceptance is still open.
+**Pilot status.** [Server and Windows Agent 0.1.2 RC1](docs/STAGE_0_1_2_UPDATE_PLAN.md#pilot-acceptance-and-remaining-limits) are in use. Stable acceptance is open. The 0.1.3 server changes below are in development.
 
-[Server 0.1.0 RC3](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.1.0-rc3) · [Agent 0.1.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.1.0-rc1)
+[Server 0.1.2 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.1.2-rc1) · [Agent 0.1.2 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.1.2-rc1)
 
 **Stage 3 accepted with agreed limitations.** All 147 automated tests passed. D1–D3 were fixed within the tested scope. Native Edge uploaded and downloaded a 128 MiB file (134,217,728 bytes). The Windows agent transferred the same file. All three SHA-256 digests matched. Manual checks confirmed role separation, two-way synchronization, conflicts, F5, Refresh, trash and restoration, and all three interface languages in the scenarios reviewed. After a server restart, the agent reconnected automatically and transferred a file.
 
@@ -69,11 +69,21 @@ The shared `locales/` directory contains automatically discovered UTF-8 JSON fil
 
 The commands below are for development and local testing from source. Stage 3.1 separates development from production use. The standalone Windows agent uses PyInstaller and Inno Setup and requires no separate Python, Git or Codex installation. The server package includes an image archive, Docker Compose and operating scripts. See the [Ubuntu installation and maintenance guide](packaging/server/README.md) and [packaging report](docs/STAGE_3_1_REPORT.md). The pre-releases include signed manifests. The Windows installer has no Authenticode signature. Confirm the [certificate fingerprint](docs/STAGE_3_1_REPORT.md#manifest-signing) independently before installation. The [Linux loopback trial](docs/VPS_OFFICEBRIDGE_REPORT.md) verified the server with a configurable 5 GiB quota and 128 MiB per file. [Server 0.1.0 rc2](docs/STAGE_3_1_REPORT.md#server-rc2) passed the [Ubuntu update and rollback trial](docs/VPS_UPDATE_REPORT.md) with explicit rollback target selection. The server implements authenticated `GET /api/compatibility`. The 0.1.2 agent checks compatibility before updating.
 
-In the [0.1.2 development sources](docs/STAGE_0_1_2_UPDATE_PLAN.md), select **Check for updates** in the installed agent or in the server administrator settings. Include release candidates only if desired. The agent offers the per-user setup wizard. The server administrator runs `sudo /opt/officebridge/current/manage.sh upgrade` on the host and confirms the version. Existing pre-releases need a one-time transition. No 0.1.2 distribution is available from this work.
+In the [0.1.2 pilot](docs/STAGE_0_1_2_UPDATE_PLAN.md), select **Check for updates** in the installed agent or in the server administrator settings. Include release candidates only if desired. The agent offers the per-user setup wizard. The server administrator runs `sudo /opt/officebridge/current/manage.sh upgrade` on the host and confirms the version. Existing pre-releases need a one-time transition.
 
 **Earlier rc2 checks.** The installer ran on a separate Windows 11 PC. All 211 automated tests passed. [Restricted HTTPS trials](docs/VPS_HTTPS_REPORT.md) confirmed IP filtering, certificate renewal simulation, a 64 MiB Internet round trip and a 128 MiB download. A 128 MiB Internet upload exceeded the 90-second server deadline. Stage 3.1 and Stage 4 acceptance remain open.
 
 Stable releases will be published through GitHub Releases. The server and agent will have independent versions with API compatibility checks. Updates may be started manually in v0.1. Packages must pass integrity and authenticity checks. Programs will be kept separate from files, settings, tokens, certificates and synchronization state so updates preserve them. Data migrations require a backup. Testing will cover clean installation, upgrades and safe rollback to a compatible previous version.
+
+### Windows network drive (Server 0.1.3 development sources)
+
+WebDAV is off by default. Install the updated server requirements. Set `OFFICEBRIDGE_WEBDAV=1` in the server environment before starting the process. For packaged installations see the [operator guide](packaging/server/README.md#webdav). Keep the existing HTTPS origin and a trusted certificate. API 1, schema 2 and Agent 0.1.2 remain supported.
+
+1. Check `Get-Service WebClient` and your organization's policy. In Explorer choose **This PC → Map network drive** and select an unused letter.
+2. Enter the address shown in the Files view, for example `https://files.example.org/dav/`. Sign in with your OfficeBridge username and password. Never use the agent token.
+3. Alternatively run `net use W: https://files.example.org/dav/ * /user:alice /persistent:no`. Replace the host, drive and login. Enter the password at the prompt. Disconnect with `net use W: /delete`.
+
+Windows may limit transfers to 50,000,000 bytes and directory properties to 1,000,000 bytes. Keep certificate checks and Office policies enabled. [Native drive mapping and direct Word/Excel editing](docs/STAGE_0_1_3_WEBDAV_PLAN.md) await practical verification. If saving is blocked, retain a separate local copy and use the browser to upload under a new name.
 
 ## Upgrading from Stage 1
 
@@ -87,7 +97,7 @@ Run migration only with the server stopped. Supply the directory containing `off
 
 The command changes only the specified directory. It creates a backup of the original database under `backup-stage1-…` and a new `objects` directory. Before applying it to live data, check free space and review the verification and rollback procedures in the [report](docs/STAGE_1_1_REPORT.md). A fresh installation does not require migration.
 
-## Server 0.1.2 development sources
+## Server 0.1.3 development sources
 
 The server requires schema 2 and retains API generation 1 for Agent 0.1.0. Stop the old server. For an existing file-backed source installation, follow the [offline upgrade plan](docs/STAGE_5_STORAGE_PLAN.md#offline-upgrade-paths) on an isolated copy first. Use the command below after any required Stage 1 BLOB conversion. The migration verifies a sibling backup before changing SQLite. Automatic cleanup stays off after upgrade until an administrator enables it. Fresh source installs default to hourly cleanup, 1,024 MiB and 30 days. The oldest dated folders can be deleted in full before 30 days if the bin exceeds its limit.
 

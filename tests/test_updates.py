@@ -85,7 +85,7 @@ def test_installed_server_bundle(change, host, monkeypatch, tmp_path):
     folder = tmp_path/"release"
     signed, app = folder/"signed", folder/"app"
     signed.mkdir(parents=True)
-    tag = "server-v0.1.2-rc1"
+    tag = "server-v0.1.3-rc1"
     archive = signed/candidate(tag)["file"]
     files = {"compose.yaml": b"original", "image.id": candidate(tag)["image_id"].encode(),
              "SHA256SUMS": b"original checksums"}
@@ -95,7 +95,7 @@ def test_installed_server_bundle(change, host, monkeypatch, tmp_path):
             item.size = len(data)
             tar.addfile(item, io.BytesIO(data))
     host.unpack(archive, app)
-    raw = json.dumps(candidate("server-v0.1.3-rc1" if change == "tag" else tag, archive.read_bytes())).encode()
+    raw = json.dumps(candidate("server-v0.1.4-rc1" if change == "tag" else tag, archive.read_bytes())).encode()
     (signed/"manifest.json").write_bytes(raw)
     (signed/"OfficeBridge.cer").write_bytes(b"cert")
     (signed/"manifest.sig").write_bytes(b"bad" if change == "signature" else b"sig")
@@ -194,7 +194,7 @@ def test_admin_only(admin, service, monkeypatch):
     called = []
     def lookup(component, installed, preview):
         called.append((component, installed, preview))
-        return candidate("server-v0.1.3-rc1")
+        return candidate("server-v0.1.4-rc1")
     monkeypatch.setattr(u, "discover", lookup)
     creds = dict(login="visitor", password=secrets.token_hex(14))
     admin.post("/api/user", json=creds).raise_for_status()
@@ -205,8 +205,8 @@ def test_admin_only(admin, service, monkeypatch):
         assert guest.post("/api/updates").status_code == 403
     assert called == []
     result = admin.post("/api/updates?preview=true").raise_for_status().json()
-    assert result["tag"] == "server-v0.1.3-rc1"
-    assert called == [("server", "server-v0.1.2-rc1", True)]
+    assert result["tag"] == "server-v0.1.4-rc1"
+    assert called == [("server", "server-v0.1.3-rc1", True)]
     assert admin.post("/api/upgrade").status_code in (404,405)
 
 
@@ -365,7 +365,7 @@ def test_web_updates(client, service, monkeypatch):
     calls = []
     def lookup(*args):
         calls.append(args)
-        return candidate("server-v0.1.3-rc1")
+        return candidate("server-v0.1.4-rc1")
     monkeypatch.setattr(u, "discover", lookup)
     def forward(route):
         req = route.request
@@ -388,12 +388,12 @@ def test_web_updates(client, service, monkeypatch):
         assert calls == []
         page.check("#preview")
         page.click("#checkUpdate")
-        expect(page.locator("#updateResult")).to_contain_text("server-v0.1.3-rc1")
+        expect(page.locator("#updateResult")).to_contain_text("server-v0.1.4-rc1")
         expect(page.locator("#upgrade code")).to_have_text("sudo /opt/officebridge/current/manage.sh upgrade")
         for code in ("hy", "ru", "en"):
             page.select_option("#language", code)
             expect(page.locator("#checkUpdate")).to_be_visible()
-        assert calls == [("server", "server-v0.1.2-rc1", True)]
+        assert calls == [("server", "server-v0.1.3-rc1", True)]
         page.uncheck("#preview")
         expect(page.locator("#upgrade")).to_be_hidden()
         browser.close()

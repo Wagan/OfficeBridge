@@ -148,7 +148,7 @@ def test_compatibility_contract(tmp_path):
         for c in (lab.admin, regular, guest):
             response = c.get(path).raise_for_status()
             assert response.headers["cache-control"] == "no-store"
-            assert response.json() == {"server_version":"0.1.2", "api_min":1,
+            assert response.json() == {"server_version":"0.1.3", "api_min":1,
                                        "api_max":1, "schema_version":2}
         after = state(lab.admin)
         assert [before[k] for k in ("revision", "seen", "entries")] == [
@@ -445,6 +445,21 @@ def test_image(tmp_path, monkeypatch, suffix):
                     assert sha(content) == pins[path]
             assert not any(n.endswith((".key", ".db", ".crt", ".pyc", ".pfx", ".env")) for n in names)
             assert all(app.extractfile(n).read(4) == b"\x7fELF" for n in names if n.endswith(".so"))
+
+def test_webdav_configuration(tmp_path):
+    env = tmp_path / "server.env"
+    key = "OFFICEBRIDGE_WEBDAV"
+    template = (FILES / "env.example").read_text().replace("INSTANCE=", "INSTANCE="+secrets.token_hex(16))
+    assert key + "=0" in template
+    assert key + ": ${" + key + ":-0}" in (FILES / "compose.yaml").read_text()
+    env.write_text(template.replace(key+"=0", ""))
+    assert ops.config(env)[key] == "0"
+    env.write_text(template.replace(key+"=0", key+"=1"))
+    assert ops.config(env)[key] == "1"
+    env.write_text(template.replace(key+"=0", key+"=2"))
+    with pytest.raises(SystemExit):
+        ops.config(env)
+
 
 def test_upload_configuration(tmp_path, monkeypatch):
     from server.app import upload_timeouts

@@ -7,7 +7,7 @@ from asyncio import Lock
 import officebridge_updates as updates
 import hmac
 import logging
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 import json
 import os
 import secrets
@@ -22,6 +22,7 @@ from starlette.requests import ClientDisconnect
 
 from officebridge_i18n import PACKS, translate
 from . import objects, store
+from .exchange import Exchange, advance
 from .store import check, digest, entry, log, transaction
 
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -69,10 +70,6 @@ def revision(db):
 def expected(db, request):
     check(str(revision(db)) == request.headers.get("x-revision"),
           "error.changed", 409)
-
-
-def advance(db):
-    db.execute("UPDATE settings SET revision=revision+1")
 
 
 async def body(request, limit):
@@ -150,32 +147,10 @@ async def receive_upload(request, obj, length, total, idle):
 
 def application(path, quota=512*MIB, max_file=32*MIB):
     total_timeout, idle_timeout = upload_timeouts()
-    root = path.parent / "objects"
-    with transaction(path) as db:
-        held = objects.reserved(root, db)
-    deferred = {}
-    uploading = False
+    exchange = Exchange(path, quota, max_file)
+    root = exchange.root
+    reserved, dispose = exchange.reserved, exchange.dispose
     downloads = 0
-
-    def reserved():
-        for item in list(deferred):
-            if not os.path.lexists(item):
-                del deferred[item]
-        return held + sum(deferred.values())
-
-    def dispose(removed):
-        failed = False
-        for item, receipt, length in removed:
-            objects.discard(item)
-            if os.path.lexists(item):
-                deferred[item] = length
-                failed = True
-            else:
-                objects.discard(receipt)
-        if failed:
-            with transaction(path) as db:
-                log(db, "[system]", "audit.deferred")
-        return not failed
 
     async def cleanup(request=None, data=None):
         automatic = request is None
@@ -186,7 +161,7 @@ def application(path, quota=512*MIB, max_file=32*MIB):
             try:
                 with transaction(path) as db:
                     if automatic:
-                        if uploading or downloads:
+                        if exchange.uploading or downloads or exchange.writer.locked():
                             break
                         choice = store.next_purge(db, now)
                         if not choice:
@@ -198,7 +173,7 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                         if current is None:
                             expected(db, request)
                             check(data.get("confirm") == "empty", "error.confirm")
-                        check(not uploading, "error.upload_busy", 429)
+                        check(not exchange.uploading and not exchange.writer.locked(), "error.upload_busy", 429)
                         row = db.execute("SELECT id FROM entries WHERE trash=id ORDER BY id LIMIT 1").fetchone()
                         if not row:
                             break
@@ -238,6 +213,9 @@ def application(path, quota=512*MIB, max_file=32*MIB):
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.cleanup = cleanup
+    if os.getenv("OFFICEBRIDGE_WEBDAV", "0") == "1":
+        from .webdav import mount
+        mount(app, exchange, total_timeout, idle_timeout)
     attempts = []
 
     @app.middleware("http")
@@ -259,6 +237,8 @@ def application(path, quota=512*MIB, max_file=32*MIB):
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
         })
+        if request.url.path == "/dav" or request.url.path.startswith("/dav/"):
+            response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
         return response
 
     @app.exception_handler(HTTPException)
@@ -334,7 +314,7 @@ def application(path, quota=512*MIB, max_file=32*MIB):
             config = db.execute("SELECT * FROM settings").fetchone()
             result = dict(login=user["login"], admin=bool(user["admin"]), revision=config["revision"],
                           seen=config["seen"], registered=bool(config["token"]), **store.storage(db, quota, reserved()),
-                          quota=quota, max_file=min(max_file, quota))
+                          quota=quota, max_file=min(max_file, quota), webdav=exchange.dav is not None)
             result["entries"] = [dict(r) for r in db.execute("""SELECT id,parent,name,folder,
                 sha,modified,trash,size,deleted_at FROM entries
                 WHERE trash IS NULL OR (trash=id AND ?) ORDER BY folder DESC,folded""",
@@ -377,57 +357,36 @@ def application(path, quota=512*MIB, max_file=32*MIB):
 
     @app.post("/api/upload")
     async def upload(request: Request, parent: int = 0, replace: int = 0):
-        nonlocal uploading
         check(0 <= parent < 2**63 and 0 <= replace < 2**63, "error.id")
         with transaction(path) as db:
             identity(db, request, agent=True)
             expected(db, request)
             limit = min(max_file, quota - store.used(db) - reserved())
-        check(not uploading, "error.upload_busy", 429)
+        check(not exchange.uploading, "error.upload_busy", 429)
         name = store.valid_name(unquote(request.headers.get("x-name", "")))
         length = request.headers.get("content-length", "")
         check(length.isdigit() and len(length) <= 12 and int(length) <= limit,
               "error.space", 413)
-        uploading = True
-        old_key = None
-        marker = None
+
+        def authorize(db):
+            user = identity(db, request, agent=True)
+            expected(db, request)
+            if exchange.dav:
+                exchange.dav.api_check(db, "replace" if replace else "create", replace, parent)
+            return user["login"]
+
+        with exchange.mutation():
+            exchange.uploading = True
         try:
-            with objects.Pending(root) as obj:
-                candidate = objects.directory(root.parent / "pending") / obj.temp.name
-                candidate.touch(mode=0o600, exist_ok=False)
-                marker = candidate
+            with exchange.pending() as obj:
                 await receive_upload(request, obj, int(length), total_timeout, idle_timeout)
                 sha = obj.sha.hexdigest()
                 check(obj.size == int(length) and sha == request.headers.get("x-sha256"),
                       "error.digest")
-                with transaction(path) as db:
-                    user = identity(db, request, agent=True)
-                    expected(db, request)
-                    check(store.used(db) + reserved() + obj.size <= quota, "error.quota", 413)
-                    if replace:
-                        old = entry(db, replace)
-                        check(not old["folder"] and old["name"] == name and old["parent"] == (parent or None),
-                              "error.target", 409)
-                        old_key = old["object_key"]
-                        old_size = objects.regular(objects.location(root, old_key)).st_size
-                        retired = objects.track(root, old_key, old["sha"])
-                        db.execute("""UPDATE entries SET object_key=?,size=?,sha=?,modified=unixepoch()
-                                      WHERE id=?""", (obj.key, obj.size, sha, replace))
-                    else:
-                        store.create(db, parent or None, name, obj.key, sha, obj.size)
-                    advance(db)
-                    log(db, user["login"], "audit.replace" if replace else "audit.upload", name)
-                    published = objects.track(root, obj.key, sha)
-                    obj.publish()
-            objects.discard(published)
-            if old_key:
-                previous = objects.location(root, old_key)
-                dispose([(previous, retired, old_size)])
+                exchange.publish(obj, parent or None, name, replace, authorize)
             return {"sha": sha}
         finally:
-            if marker is not None and not os.path.lexists(obj.temp):
-                objects.discard(marker)
-            uploading = False
+            exchange.uploading = False
 
     @app.post("/api/{op}")
     async def command(op: str, request: Request, response: Response):
@@ -439,7 +398,8 @@ def application(path, quota=512*MIB, max_file=32*MIB):
         name = data.get("name")
         actions = {"mkdir": "audit.mkdir", "rename": "audit.rename", "trash": "audit.trash",
                    "restore": "audit.restore", "purge": "audit.purge"}
-        with transaction(path) as db:
+        guard = exchange.mutation() if op in actions else nullcontext()
+        with guard, transaction(path) as db:
             user = identity(db, request, agent=op in ("mkdir", "rename", "trash", "heartbeat"),
                             admin=op not in (*actions, "logout", "heartbeat") or op == "purge")
             actor = user["login"]
@@ -473,6 +433,8 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                 log(db, actor, "audit.policy")
             elif op in actions:
                 expected(db, request)
+                if exchange.dav and op != "purge":
+                    exchange.dav.api_check(db, op, key, data.get("parent"))
                 if op in ("mkdir", "rename"):
                     check(name, "error.name_required")
                 if op == "mkdir":

@@ -23,7 +23,7 @@ import time
 MIB = 1024**2
 HERE = Path(__file__).resolve().parent
 ENV = Path("/etc/officebridge/server.env")
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 BUILD = "rc1"
 TAG = f"officebridge-server:{VERSION}-{BUILD}"
 OCI = "application/vnd.oci.image."
@@ -56,6 +56,8 @@ def config(path):
         valid = value in ("0", "1") if key.endswith("_AUTO") else (
             re.fullmatch("[0-9]{1,9}", value) and int(value) > 0)
         require(valid, "Invalid " + key)
+    expected.add("OFFICEBRIDGE_WEBDAV")
+    require(values.setdefault("OFFICEBRIDGE_WEBDAV", "0") in ("0", "1"), "Invalid WebDAV setting")
     require(values.keys() == expected | {"OB_DATA_DIR", "OB_BACKUP_DIR", "OB_RESERVE_MB"},
             "Unexpected settings")
     require(re.fullmatch("[0-9a-f]{32}", values["OFFICEBRIDGE_INSTANCE"]), "Invalid instance ID")

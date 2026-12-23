@@ -18,7 +18,10 @@ from stage3_lab import Lab, MIB, PROJECT, client, free_port, state
 
 
 @pytest.mark.skipif(not os.getenv("OB_TEST_NGINX"), reason="Requires a verified portable Nginx")
-def test_verified_proxy(tmp_path):
+@pytest.mark.parametrize("protocol", ["api", "webdav"])
+def test_verified_proxy(tmp_path, monkeypatch, protocol):
+    if protocol == "webdav":
+        monkeypatch.setenv("OFFICEBRIDGE_WEBDAV", "1")
     exe = Path(os.environ["OB_TEST_NGINX"]).resolve(strict=True)
     prefix = tmp_path / "proxy"
     prefix.mkdir()
@@ -35,7 +38,7 @@ def test_verified_proxy(tmp_path):
                 .replace("/etc/officebridge/public-key.pem", key.as_posix())
                 .replace("127.0.0.1:18443", f"127.0.0.1:{urlsplit(lab.url).port}"))
         args = [str(exe), "-p", prefix.as_posix()+"/", "-c", "nginx.conf"]
-        for trust in (cert, lab.cert):
+        for trust in ((lab.cert,) if protocol == "webdav" else (cert, lab.cert)):
             config = site.replace("/etc/officebridge/backend.crt", trust.as_posix())
             (prefix / "nginx.conf").write_text("events {}\nhttp {\n" + config + "\n}\n", encoding="utf-8")
             subprocess.run([*args, "-t"], cwd=prefix, check=True, timeout=15)
@@ -55,6 +58,16 @@ def test_verified_proxy(tmp_path):
                         assert reply.status_code == 502
                         continue
                     reply.raise_for_status()
+                    if protocol == "webdav":
+                        c.auth = ("admin", lab.password)
+                        assert c.options("/dav/").headers["ms-author-via"] == "DAV"
+                        assert c.request("PROPFIND", "/dav/", headers={"Depth": "1"}).status_code == 207
+                        payload = os.urandom(2*MIB)
+                        c.put("/dav/proxy.bin", content=payload).raise_for_status()
+                        c.request("MOVE", "/dav/proxy.bin",
+                                  headers={"Destination": url + "/dav/renamed.bin"}).raise_for_status()
+                        assert c.get("/dav/renamed.bin").content == payload
+                        continue
                     c.headers["Origin"] = url
                     c.post("/api/login", json={"login": "admin", "password": lab.password}).raise_for_status()
                     assert c.get("/api/compatibility").json()["api_max"] == 1
