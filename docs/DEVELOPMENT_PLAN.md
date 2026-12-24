@@ -118,9 +118,11 @@ Explore GitHub Sponsors and voluntary contributions to support development. Offe
 
 **Server 0.2.1 RC1 implemented in source.** [Stage 5.1 implementation](STAGE_0_2_PRINTING_PLAN.md#17-server-021-rc1-implementation) adds an opt-in PDF-only IPPS gateway on the existing HTTPS listener. The existing Agent 0.2.0 RC1 uses the same queue and Print Protocol 1. API generation 1 and SQLite schema 2 are retained. The Web interface manages personal print credentials, published addresses and possible duplicates. No deployment or release has taken place for this candidate.
 
+**Local single-profile acceptance passed on 24 December 2026.** The [Windows 11 trial](STAGE_0_2_PRINTING_PLAN.md#18-local-native-ipps-acceptance) covered two native queues, Word, Excel, landscape orientation, two one-copy submissions for two requested copies, cached authentication and rejection after revocation. Four jobs completed at virtual sinks using Agent 0.2.0 RC1. Physical output through IPPS was outside this trial.
+
 **Open gate.** Strict TLS validation is mandatory on Windows. The [OB51 profile check](STAGE_0_2_PRINTING_PLAN.md#16-ob51-interactive-profile-check) confirmed reuse only within profile A. Execution policy blocked the launcher in profile B before submission. The server-side checks cannot establish Windows profile isolation. Keep IPPS off outside controlled acceptance. Preserve Web printing if prerequisites fail.
 
-**Acceptance.** Use standard application print dialogs without manual conversion or an additional remote client. Verify both destinations, settings, statuses and reconnect behavior. On one shared queue, prove independent authentication from two interactive profiles, cross-owner access denial and continued printing by B after revoking A. Require these results before general rollout.
+**Remaining acceptance.** Check reconnect behavior and physical output only during separately authorized acceptance. On one shared queue, prove independent authentication from two interactive profiles, cross-owner access denial and continued printing by B after revoking A. Require these results before general rollout.
 
 ## Stage 6. v0.3 — operational improvements
 

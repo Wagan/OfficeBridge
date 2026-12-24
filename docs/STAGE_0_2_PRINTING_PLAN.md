@@ -482,4 +482,21 @@ The Windows 11 lab used one machine-wide Alpha queue with Microsoft IPP Class Dr
 
 Targeted pytest runs passed 39 distinct cases after fixes. The 11 [gateway cases](../tests/test_ipp.py) cover fragmented framing, real HTTPS challenges, user isolation, spoofed names, rotation, revocation during streaming, queue routing, replay, holds, limits, timeout, restore, headless Web controls and unchanged Windows Agent execution with fake decoding and spooling. Related checks covered the shared print queue, API and WebDAV compatibility, languages, signed update fixtures and RC discovery. The installed-bundle fixture now treats 0.2.1 as current and rejects 0.2.0 metadata. No new release was signed or installed.
 
-The existing laboratory ippserver wheel independently encoded requests and parsed responses for discovery, validation, creation, document submission and status against the application in memory. This was a codec check. It did not qualify the native Windows driver against this candidate. Confirm actual connection, both destinations, copy count, orientation, paper output, cached credentials and selective revocation during authorized acceptance. Strict client TLS policy must be verified by the operator. Server cannot enforce Windows trust policy remotely. Do not disrupt the author's desktop or repeat OB51.
+The existing laboratory ippserver wheel independently encoded requests and parsed responses for discovery, validation, creation, document submission and status against the application in memory. This was a codec check. It did not qualify the native Windows driver against this candidate. For the subsequent Windows driver results see [local acceptance](#18-local-native-ipps-acceptance). Strict client TLS policy must be verified by the operator. Server cannot enforce Windows trust policy remotely. Do not disrupt the author's desktop or repeat OB51.
+
+## 18. Local native IPPS acceptance
+
+On 24 December 2026 the author completed the single-profile Windows 11 acceptance scenario against Server 0.2.1 RC1 from `5fd36b1134237540d13e703c6a6febecd8956cf3`. Both queues connected through the Microsoft IPP Class Driver over loopback HTTPS with strict IPP TLS checks enabled. The temporary OfficeBridge user obtained personal print credentials through Web. The unmodified Agent 0.2.0 RC1 print worker used the existing queue, execution journal and PDF decoder with virtual devices and a synthetic output sink.
+
+| Action | Observed result |
+| --- | --- |
+| Word to LAB Alpha | Job 1 reached the Alpha sink as one portrait A4 page at 300 dpi. |
+| Excel to LAB Beta, landscape, two copies | Windows submitted jobs 2 and 3 with distinct PDF hashes. Each contained one landscape A4 page with a one-copy ticket at 600 dpi. Both reached Beta once, yielding two virtual copies in total. |
+| Repeat Word to LAB Alpha | Job 4 completed without another credential prompt. |
+| Revoke and submit again | Web returned HTTP 200. One revocation audit event was recorded and no print verifier remained for the user. Alpha challenged the next Validate-Job and returned HTTP 401 again when Windows supplied cached credentials. The author confirmed the sign-in rejection. Windows retained the unsuccessful attempt in its local queue with a print error. No fifth OfficeBridge job or reservation was created. |
+
+All four accepted jobs belonged to the temporary user and reached `submitted` in the shared queue. The virtual sink consumed the rendered output. This test provides no physical output evidence for native IPPS.
+
+**Harness correction.** The original Playwright launcher silently dismissed the Web confirmation dialog. No revocation POST occurred on that click. An isolated browser test reproduced the missing request and verified both cancellation and confirmation. The reusable launcher now asks the operator explicitly. A temporary in-page confirmation allowed the live session to call the unchanged production revoke API without reinstalling queues or repeating successful tests. The temporary page change was removed.
+
+**Remaining scope.** Cross-profile Windows credential isolation and continued access for a different profile after individual revocation remain unverified. Keep IPPS disabled by default. This result covers the local single-profile scenario only. The production pilot, physical devices and published releases were unchanged.
