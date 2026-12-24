@@ -7,11 +7,11 @@ Email: vagan@magnetoring.am
 Date: 24.12.2026
 ```
 
-**[Local RC1 acceptance](#local-rc1-acceptance)** · Server and Agent 0.2.0 RC1 accepted locally. Signed release and pilot deployment remain pending.
+**[Pilot accepted](#15-pilot-acceptance)**. Server and Windows Agent 0.2.0 RC1 are running in the office pilot. Native IPPS remains disabled.
 
 **Architecture agreed on 24 December 2026.** Keep one Agent with independent print and file workers, a format-independent Web/IPPS queue and a shared execution path. Provide both PDF sources in v0.2. Native IPPS is conditional in v0.2.1. See [the strict TLS follow-up](#11-strict-windows-11-ipps-follow-up) and [local v0.2 implementation](#12-local-v02-implementation-and-operator-contract) for the current decision.
 
-Baseline [bf67b8b](https://github.com/Wagan/OfficeBridge/commit/bf67b8be5ac314a382420e66efebac34ee9284b3) includes the accepted WebDAV pilot. Server 0.1.3 RC1, Windows Agent 0.1.2 RC1, API generation 1 and SQLite schema 2 are the deployment baseline. The agreed roadmap is recorded in [Specification 1.3](SPECIFICATION.md) and the [development plan](DEVELOPMENT_PLAN.md). It authorizes no installation, deployment or printing.
+Baseline [bf67b8b](https://github.com/Wagan/OfficeBridge/commit/bf67b8be5ac314a382420e66efebac34ee9284b3) includes the accepted WebDAV pilot. Server 0.1.3 RC1, Windows Agent 0.1.2 RC1, API generation 1 and SQLite schema 2 were the pre-upgrade baseline. The agreed roadmap is recorded in [Specification 1.3](SPECIFICATION.md) and the [development plan](DEVELOPMENT_PLAN.md). It authorizes no installation, deployment or printing.
 
 ## 1. Feasibility and the decision boundary
 
@@ -308,7 +308,7 @@ Cleanup restored the absent policy key and removed the temporary account and pro
 
 ## 12. Local v0.2 implementation and operator contract
 
-**Source candidate 0.2.0 RC1, unpublished.** See [section 13](#13-preparation-for-manual-rc1-acceptance-24-december-2026) for the subsequent AppContainer qualification, driver containment and manual acceptance instructions. Sections 2–8 describe the design and acceptance targets. The following records the implemented subset and its boundaries. No new service, separate office Agent or IPPS ingress is required.
+**Source candidate 0.2.0 RC1 at the time of local testing.** See [section 13](#13-preparation-for-manual-rc1-acceptance-24-december-2026) for the subsequent AppContainer qualification, driver containment and manual acceptance instructions. Sections 2–8 describe the design and acceptance targets. The following records the implemented subset and its boundaries. No new service, separate office Agent or IPPS ingress is required.
 
 - [Server queue](../server/printing.py) adds print_meta, print_printers and print_jobs in one transaction on startup under the existing installation lock. SQLite user_version stays 2, the print extension and protocol are 1, and /api/compatibility keeps the API generation 1 response. Unknown print versions reject print operations. The existing user table, sessions, revocable Agent bearer, audit log and file revision remain authoritative. Worker routes explicitly require the bearer. Users can inspect and cancel their own jobs. Administrators manage all jobs and limits. Active users share the published devices.
 - The [Agent](../agent/printing.py) starts an independent outbound worker only after local selection. Save the connection first. In Printers select installed office queues, verify the names and confirm. Clearing selection withdraws publication on the next successful contact and cancels pending work. Replacing a queue or driver requires explicit local review. A failed probe hides that device and holds its pending jobs while other healthy devices remain available. Manually exclude virtual devices and redirected queues. Name and port filters cannot identify every third-party virtual driver. The trusted local operator controls the allowlist. Up to 32 bindings, each pinned to a random ID and a local fingerprint, are stored in the user's protected profile. Changing server origin requires reconfiguration. The print loop never scans the shared folder and has its own authentication, retry delay and shutdown signal. A paused sync loop leaves printing active. Exit Agent to stop both.
@@ -403,4 +403,41 @@ On 24 December 2026 the author accepted OfficeBridge Server and Windows Agent 0.
 
 **Shutdown.** No queued, leased or dispatching jobs remained. The lab Agent closed normally. Its loopback server and launcher exited and the disposable session directory was removed. The reusable lab and sanitized diagnostic evidence remain local. No production service or installed component was changed.
 
-**Release boundary.** Use a clean checkout of the approved commit for both components. The intended pre-release tags are `server-v0.2.0-rc1` and `agent-v0.2.0-rc1`. Retain the production AppId, API generation 1, schema 2 with Print Schema 1 and existing RSA-3072 manifest workflow. Verify the frozen decoder and driver subprocesses, packaged notices, signatures, hashes, RC discovery, upgrade and rollback against the actual artifacts when separately authorized. Update Server before Agent using the established signed flows. Product IPPS remains disabled. Cross-profile Windows identity verification is deferred to v0.2.1.
+## 14. Signed pre-releases and upgrade procedure
+
+Published on 24 December 2026 from [b6a0931](https://github.com/Wagan/OfficeBridge/commit/b6a0931cbddf9cce688ec7e64ef994f411609e3d). Both Git tags point to that commit. Neither release is stable. Publication did not change the running pilot.
+
+| Component | Package | Bytes | SHA-256 |
+|---|---|---:|---|
+| [Server](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.0-rc1) | OfficeBridge-Server-0.2.0-rc1-linux-amd64.tar.gz | 54,563,241 | `a3152eaa249ba92ffbaf9de6c72745dc421697163dc57e345418c9c569cf1034` |
+| [Windows Agent](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) | OfficeBridge-Agent-0.2.0-win-x64-Setup.exe | 16,444,773 | `358da103009ad75ebbaa00c335f143708c9bdbccfe1800d1a5dc382332c41f61` |
+
+### Artifact checks
+
+The clean Git export retained the production AppId. The Server builder verified pinned layers and wheels. The manager checked the Linux amd64 image identity, layer digests and API metadata. Archive checksums and application files matched. The 824-entry application layer includes the print module, resources and dependency notices. The Server image ID is `sha256:095596038422b60f2792c8a216e3fba1b155897c650528f0d0d807780707e69a`.
+
+The Agent build used PyInstaller and Inno Setup 7.1.1. The outer PowerShell logging wrapper treated a PyInstaller information message on stderr as an error. After checking the completed payload, the original Inno Setup and checksum steps were run separately with the project's arguments. The bundled PDFium DLL matched the pinned wheel. The payload contained the pywin32 printer and Job Object modules, version data, project license, 67 notice files and the MPL source reference. The license file hashes covered the reviewed PDFium and pywin32 distributions.
+
+The packaged executable ran as the decoder child inside a fresh Windows AppContainer using the production launcher from the same commit. A synthetic single page yielded 34,809,280 pixel bytes. The multiprocessing check used the packaged executable as the Windows child and enumerated the local queues without creating a job. No desktop installation, live Docker switch or physical output test was performed.
+
+Each release has eight attachments including the package, its checksum, manifest.json, manifest.sig, public PEM, DER certificate, certificate checksum and INSTALL.md. GitHub asset sizes and SHA-256 digests matched local artifacts. The existing RSA-3072 key signed each exact manifest using PKCS#1 v1.5 and SHA-256. The current and prior component verifiers accepted the signatures and package hashes. The public updater discovered both tags from the deployed baseline only with RC enabled. Public downloads of both packages and all supporting files passed verification. The Windows installer has no Authenticode signature. Keep the existing independent certificate fingerprint check.
+
+### Pilot upgrade after separate authorization
+
+1. Schedule downtime. Pause Agent and external writes, retain the previous signed bundles and verify available space. Leave the existing Server running for identification. Preserve the WebDAV setting. Check `sudo /opt/officebridge/current/manage.sh status`.
+2. Run `sudo /opt/officebridge/current/manage.sh upgrade`. Enter `r` to include release candidates. Confirm with `y` only if the offer is exactly `server-v0.2.0-rc1` and 54,563,241 bytes. The manager creates one verified offline backup. Stop on any verification failure. Keep writes closed until HTTPS, API generation 1, schema 2, Print Schema 1, files, users, settings and the previous Agent connection have been validated under operator control.
+3. If interrupted, inspect the transition with `sudo /opt/officebridge/current/manage.sh recover` and follow the [recovery procedure](../packaging/server/README.md#manual-signed-upgrades-from-012). Preserve later changes and print evidence. Never overwrite newer data with a stale snapshot.
+4. After the Server passes verification, open the installed Agent as the same Windows user. Back up the profile and retain the prior installer. Select **Include release candidates** and **Check for updates**. Accept only `agent-v0.2.0-rc1`. Allow synchronization to finish and Setup to launch. Complete installation, reopen Agent and check the existing profile, token, startup setting, share and synchronization. Publish only approved printers. Authorized jobs then run unattended. Native IPPS remains disabled.
+
+## 15. Pilot acceptance
+
+On 24 December 2026 the author accepted OfficeBridge 0.2.0 RC1 within the agreed pilot scope. Both components remain pre-releases.
+
+- **Server.** The signed upgrade from 0.1.3 RC1 to 0.2.0 RC1 completed with client access temporarily blocked and one verified offline backup. SQLite integrity and foreign key checks passed. Users, sessions, settings, file records including trash, and audit history matched the snapshot. API generation 1 and schema 2 were retained with additive Print Schema 1. No rollback was needed.
+- **Service continuity.** After access reopened, HTTPS login, WebDAV directory listing and a file download with SHA-256 verification succeeded. The existing 0.1.2 RC1 Agent reconnected before its own upgrade.
+- **Windows Agent.** The author upgraded the installed office Agent from 0.1.2 RC1 to 0.2.0 RC1 through its built-in update interface. The author confirmed that settings, data, tokens, file synchronization and WebDAV were preserved.
+- **Physical output.** The author submitted a PDF through the Web interface from the remote Windows PC over the Internet and confirmed paper output on the office Kyocera ECOSYS M8124cidn. For Canon LBP621C, only submission to the Windows spooler was confirmed during local acceptance. Physical output verification remains deferred.
+
+### Next step for v0.2.1
+
+Keep native IPPS disabled. Start with the outstanding Windows profile isolation check from [section 11](#11-strict-windows-11-ipps-follow-up). Confirm that saved print credentials cannot be reused by another profile and that revocation prevents further job operations. Retain the accepted strict TLS and PDF-only lab results within their tested scope. Reuse the published printers, queue and Agent execution path. Preserve Web PDF printing if native printing cannot meet the security or interoperability criteria.
