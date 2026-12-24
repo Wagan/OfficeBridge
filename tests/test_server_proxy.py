@@ -8,7 +8,8 @@ import os
 from pathlib import Path
 import subprocess
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
+from xml.etree import ElementTree
 
 import httpx
 import pytest
@@ -63,10 +64,16 @@ def test_verified_proxy(tmp_path, monkeypatch, protocol):
                         assert c.options("/dav/").headers["ms-author-via"] == "DAV"
                         assert c.request("PROPFIND", "/dav/", headers={"Depth": "1"}).status_code == 207
                         payload = os.urandom(2*MIB)
-                        c.put("/dav/proxy.bin", content=payload).raise_for_status()
-                        c.request("MOVE", "/dav/proxy.bin",
-                                  headers={"Destination": url + "/dav/renamed.bin"}).raise_for_status()
-                        assert c.get("/dav/renamed.bin").content == payload
+                        folder = quote("/dav/Рабочая папка")
+                        dest = folder + "/" + quote("Отчёт 1 + #50%.bin")
+                        c.request("MKCOL", folder).raise_for_status()
+                        c.put("/dav/proxy%20file.bin", content=payload).raise_for_status()
+                        c.request("MOVE", "/dav/proxy%20file.bin",
+                                  headers={"Destination": url + dest}).raise_for_status()
+                        listing = c.request("PROPFIND", folder, headers={"Depth": "1"}).raise_for_status()
+                        assert dest in {e.text for e in ElementTree.fromstring(listing.content).iter("{DAV:}href")}
+                        assert c.head(dest).headers["content-length"] == str(len(payload))
+                        assert c.get(dest, headers={"Translate": "f"}).content == payload
                         continue
                     c.headers["Origin"] = url
                     c.post("/api/login", json={"login": "admin", "password": lab.password}).raise_for_status()

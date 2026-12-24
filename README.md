@@ -83,7 +83,7 @@ WebDAV is off by default. Install the updated server requirements. Set `OFFICEBR
 2. Enter the address shown in the Files view, for example `https://files.example.org/dav/`. Sign in with your OfficeBridge username and password. Never use the agent token.
 3. Alternatively run `net use W: https://files.example.org/dav/ * /user:alice /persistent:no`. Replace the host, drive and login. Enter the password at the prompt. Disconnect with `net use W: /delete`.
 
-Windows may limit transfers to 50,000,000 bytes and directory properties to 1,000,000 bytes. Keep certificate checks and Office policies enabled. [Native drive mapping and direct Word/Excel editing](docs/STAGE_0_1_3_WEBDAV_PLAN.md) await practical verification. If saving is blocked, retain a separate local copy and use the browser to upload under a new name.
+Windows may limit transfers to 50,000,000 bytes and directory properties to 1,000,000 bytes. Keep certificate checks and Office policies enabled. The [RC1 pilot](docs/STAGE_0_1_3_WEBDAV_PLAN.md) confirmed drive mapping and direct editing in Word, Excel and PowerPoint on one Windows PC. Files and nested folders with spaces, Latin letters and Cyrillic letters worked on that PC. If saving is blocked, retain a separate local copy and use the browser to upload under a new name.
 
 ## Upgrading from Stage 1
 

@@ -1,6 +1,6 @@
 # Stage 0.1.2 — Simplified Component Updates
 
-**Accepted by the author within the agreed pilot scope.** Server and Windows Agent 0.1.2 RC1 are in pilot use. See [results and remaining limits](#pilot-acceptance-and-remaining-limits), the [development plan](DEVELOPMENT_PLAN.md) and [Specification 1.2, section 7.1](SPECIFICATION.md). The pilot decision superseded the original Ubuntu lab sequence. Stable release acceptance remains open.
+**Accepted by the author within the agreed pilot scope.** Both components entered pilot use at 0.1.2 RC1. Server subsequently advanced to 0.1.3 RC1. See [results and remaining limits](#pilot-acceptance-and-remaining-limits), the [development plan](DEVELOPMENT_PLAN.md) and [Specification 1.2, section 7.1](SPECIFICATION.md). The pilot decision superseded the original Ubuntu lab sequence. Stable release acceptance remains open.
 
 ## What users do
 
@@ -133,7 +133,7 @@ The author selected the existing Ubuntu 24.04 Docker VPS for the initial handove
 2. Block client writes and record baseline file hashes, settings, users, token functionality, certificates and policies without logging secrets. Run the initial handover from the verified 0.1.2 RC1 directory using `sudo ./manage.sh upgrade`. Select RCs and confirm only the exact 0.1.1 RC1 to 0.1.2 RC1 transition. Use the manager's single verified offline OfficeBridge backup of data and configuration. Stop if verification fails.
 3. Keep client access restricted through startup. Check image identity, database integrity, HTTPS, authenticated API compatibility, existing agent access and the baseline before resuming normal work. Record downtime and the result.
 4. On failure keep writes blocked, preserve failed state and review the transition record with `manage.sh recover`. Return to the verified previous image and bundle only with compatible data. Restore the matching offline backup if needed. After writes resume, reconcile changes and obtain explicit approval before restoring any older data.
-5. At the real v0.1.3 release, verify the subsequent administrator update with `sudo /opt/officebridge/current/manage.sh upgrade` and confirmation.
+5. The administrator completed the subsequent upgrade to Server 0.1.3 RC1 with `sudo /opt/officebridge/current/manage.sh upgrade`, selected the RC channel and confirmed `server-v0.1.3-rc1`.
 
 **Completed handover.** The signed manager upgraded Server 0.1.1 RC1 to 0.1.2 RC1. Client access was blocked for 119 seconds. One new verified offline backup covered data and configuration. Before reopening, the operator checked the running image, SQLite integrity and foreign keys, object hashes, configuration, users, sessions, agent token, recycle bin and audit history against the snapshot. HTTPS and authenticated compatibility checks confirmed API generation 1 and schema 2. The existing agent reconnected with its original token. The previous build was retained. No rollback was required.
 
@@ -145,4 +145,4 @@ The author selected the existing Ubuntu 24.04 Docker VPS for the initial handove
 
 **Remaining limits.** The office upgrade report did not separately confirm server-to-PC transfer, the startup preference or discovery through the installed agent UI. Bidirectional transfer was verified in LAB 012. The disabled-startup check remains open for the next planned lab restart and sign-in. The Windows installer has no Authenticode signature. Live server rollback and failure recovery were not exercised on pilot data.
 
-**Next release.** No additional trials are scheduled now. At v0.1.3, verify the next real update through the installed agent and the server administrator command above. The simulated LAB 012 candidate does not satisfy these checks. WebDAV work awaits the author's separate assignment.
+**Subsequent update.** The [WebDAV pilot](STAGE_0_1_3_WEBDAV_PLAN.md#7-pilot-acceptance) confirmed the one-command server upgrade from 0.1.2 RC1 with one verified offline backup. The existing Agent 0.1.2 RC1 reconnected. Updating through the installed agent UI remains pending until a new agent release. The simulated LAB 012 build is separate from the published server candidate.

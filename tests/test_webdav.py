@@ -69,6 +69,33 @@ def test_authentication_and_paths(drive):
     assert dav.put("/dav/new", content=b"x").status_code == 401
 
 
+def test_distinct_escaped_paths(drive):
+    dav, _, _, _ = drive
+    parent = quote("/dav/First folder")
+    nested = parent + "/" + quote("Вторая  папка")
+    for folder in (parent, nested):
+        dav.request("MKCOL", folder).raise_for_status()
+        listing = dav.request("PROPFIND", folder, headers={"Depth": "0"}).raise_for_status()
+        assert ElementTree.fromstring(listing.content).find(".//{DAV:}href").text == folder + "/"
+    names = ("plain.txt", "a b.txt", "a%20b.txt", "a+b.txt", "Отчёт 1 & #50%.xlsx")
+    files = {nested + "/" + quote(name): name.encode() for name in names}
+    for path, data in files.items():
+        assert dav.put(path, content=data).status_code == 201
+    listing = dav.request("PROPFIND", nested + "/", headers={"Depth": "1"}).raise_for_status()
+    hrefs = {e.text for e in ElementTree.fromstring(listing.content).iter("{DAV:}href")}
+    assert hrefs == set(files) | {nested + "/"}
+    for path, data in files.items():
+        assert dav.head(path).headers["content-length"] == str(len(data))
+        assert dav.get(path, headers={"Translate": "f"}).content == data
+    original = nested + "/a%20b.txt"
+    copy = parent + "/" + quote("Копия 1.txt")
+    dav.request("COPY", original, headers={"Destination": copy}).raise_for_status()
+    assert dav.get(copy).content == files[original]
+    for invalid in ("a%2fb", "a%255Cb", "%252e%252e", "bad%20", "%FF"):
+        assert dav.request("MOVE", copy, headers={"Destination": parent + "/" + invalid}).status_code == 400
+    assert dav.get(copy).content == files[original]
+
+
 def test_namespace_and_recycle(drive):
     dav, api, _, _ = drive
     folder = "/dav/Документы"
@@ -114,9 +141,10 @@ def test_replace_conditions_and_quota(drive):
     assert not list((path.parent/"pending").iterdir())
 
 
-def test_lock_across_clients_and_temporary_save(drive):
+@pytest.mark.parametrize("filename", ["Book.xlsx", "Рабочая книга 1.xlsx"])
+def test_lock_across_clients_and_temporary_save(drive, filename):
     dav, api, _, password = drive
-    f = "/dav/Book.xlsx"
+    f = "/dav/" + filename
     dav.put(f, content=b"one").raise_for_status()
     token = lock(dav, f)
     cond = {"If": f"({token})"}
@@ -127,12 +155,12 @@ def test_lock_across_clients_and_temporary_save(drive):
     data = state(api)
     key = data["entries"][0]["id"]
     assert api.post("/api/trash", json={"id": key}).status_code == 409
-    headers = {"X-Name": "Book.xlsx", "X-SHA256": hashlib.sha256(b"bad").hexdigest()}
+    headers = {"X-Name": quote(filename), "X-SHA256": hashlib.sha256(b"bad").hexdigest()}
     assert api.post(f"/api/upload?replace={key}", headers=headers, content=b"bad").status_code == 409
     assert dav.get(f).content == b"one"
     dav.put(f, content=b"two", headers=cond).raise_for_status()
     dav.put("/dav/save.tmp", content=b"three").raise_for_status()
-    dest = str(dav.base_url).rstrip("/") + f
+    dest = str(dav.base_url).rstrip("/") + quote(f)
     move = {"Destination": dest, "Overwrite": "T", "If": f"<{dest}> ({token})"}
     dav.request("MOVE", "/dav/save.tmp", headers=move).raise_for_status()
     assert dav.get(f).content == b"three"

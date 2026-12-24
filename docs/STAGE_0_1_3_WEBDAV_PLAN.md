@@ -1,6 +1,6 @@
 # OfficeBridge v0.1.3 — WebDAV
 
-**Approved for implementation · 23 December 2026.** The goal is to map the existing shared folder in Windows Explorer over HTTPS without a VPN or another client. Keep Server API 1, schema 2, the browser and Agent 0.1.2 compatible. The [pilot baseline](STAGE_0_1_2_UPDATE_PLAN.md#pilot-acceptance-and-remaining-limits) remains in operation. This plan authorizes no deployment or workstation changes.
+**Accepted by the author within the agreed pilot scope on 24 December 2026.** [Server 0.1.3 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.1.3-rc1) retains API 1, schema 2 and compatibility with Agent 0.1.2 RC1. See [pilot acceptance](#7-pilot-acceptance) for results on the target PC.
 
 ## 1. Check the target client first
 
@@ -51,7 +51,7 @@ Reject traversal, ambiguous encoding, separators inside segments, reserved names
 
 ## 6. Implementation and evidence · 23 December 2026
 
-**Source candidate only.** Server metadata is 0.1.3 RC1. Agent metadata remains 0.1.2 RC1. The existing pilot has not changed. The author reported WebClient running on the target PC. No native mapping, Word or Excel session was performed.
+**At implementation time.** Server metadata was 0.1.3 RC1 and Agent metadata remained 0.1.2 RC1. Native trials followed deployment as recorded below.
 
 - `server/webdav.py` connects WsgiDAV 4.4.1 and a2wsgi 1.10.11 to the existing ASGI application. Authentication runs before WSGI dispatch so the library receives the verified principal without the password or browser cookies. The gateway limits concurrent password checks and requests. It uses the library's in-memory locks and protocol handlers, with provider-specific atomic MOVE, COPY and grouped deletion.
 - `server/exchange.py` shares staging, final authorization, quota checks, object publication, revision and cleanup with `server/app.py`. The ASGI handlers never wait for the DAV writer lock. No schema migration, synchronization algorithm change, additional service or separate storage is required. The server package includes both modules and seven additional pinned wheels. License review covered MIT, Apache-2.0, BSD-3-Clause and the Python Software Foundation license. Check actual distributed notices again before release.
@@ -70,3 +70,17 @@ Commands used the project virtual environment with `python -B -m pytest -q -p no
 | `python -I -B officebridge_i18n.py --check`, `node --check web/app.js`, `python -m pip check` | 310 keys per language, valid JavaScript and consistent dependencies |
 
 The verified loopback Nginx test exercised OPTIONS, PROPFIND, a 2 MiB PUT, absolute Destination MOVE and matching GET. Direct HTTPS tests covered both roles, revocation, path boundaries, ranges, ETags, lock refresh and expiry, conflicts with the existing agent and API, cleanup after an interrupted transfer, quota, audit, restoration and an Office-style temporary replacement. No installer, server archive or release was created.
+
+## 7. Pilot acceptance
+
+On 23 December 2026 the administrator upgraded Server 0.1.2 RC1 to 0.1.3 RC1 with one command and interactive confirmation. The signed manager created one verified offline backup. WebDAV was enabled after the upgrade. The existing Agent 0.1.2 RC1 reconnected.
+
+On 24 December 2026 the author accepted the WebDAV pilot on the target PC. Windows mapped O: without additional software. The author worked with files and nested folders containing spaces, Latin letters and Cyrillic letters. Word, Excel and PowerPoint each supported creating, opening, editing and saving new and existing documents directly on the drive. Text files, images and the other applications tried also worked.
+
+**Initial observation.** Opening files initially failed when a file or ancestor folder name contained a space. The author could no longer reproduce this on the same RC1 during repeat trials. The cause remains unknown. No server or agent change was made and no RC2 is planned for this issue. These results apply to the tested environment.
+
+### Earlier local regression checks
+
+Local RC1 checks used synthetic data. A Windows WebClient UNC read against a temporary loopback HTTP harness with simulated ASGI HTTPS and test authentication sent %20 for spaces and returned the expected bytes. Separately, verified HTTPS through the supplied Nginx configuration passed a 2 MiB upload, MOVE with an absolute Destination, PROPFIND, HEAD and GET with a Cyrillic folder and special characters. The proxy uses proxy_pass without a URI suffix. The gateway compares the strictly decoded raw path to the ASGI path. a2wsgi passes the decoded path through WSGI string conversion. WsgiDAV quotes href values and decodes Destination separately.
+
+The 13 cases in `tests/test_webdav.py` and the WebDAV case in `tests/test_server_proxy.py` passed, including nested spaces, literal percent sequences, plus signs, lock refresh and temporary replacement. These checks did not reproduce the initial report. Preserve the distinction between `a%20b` (a space on the wire) and `a%2520b` (literal percent followed by 20 in the name).
