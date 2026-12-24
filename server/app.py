@@ -23,6 +23,7 @@ from starlette.requests import ClientDisconnect
 from officebridge_i18n import PACKS, translate
 from . import objects, store
 from .exchange import Exchange, advance
+from . import printing
 from .store import check, digest, entry, log, transaction
 
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -204,15 +205,20 @@ def application(path, quota=512*MIB, max_file=32*MIB):
     @asynccontextmanager
     async def lifespan(app):
         task = asyncio.create_task(schedule())
+        print_task = asyncio.create_task(maintain_print())
         try:
             yield
         finally:
+            print_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await print_task
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.cleanup = cleanup
+    maintain_print = printing.mount(app, path, identity, body, receive_upload, total_timeout, idle_timeout)
     if os.getenv("OFFICEBRIDGE_WEBDAV", "0") == "1":
         from .webdav import mount
         mount(app, exchange, total_timeout, idle_timeout)
@@ -419,8 +425,11 @@ def application(path, quota=512*MIB, max_file=32*MIB):
                 check(target, "error.user", 404)
                 db.execute("UPDATE users SET active=1-active WHERE id=?", (key,))
                 db.execute("DELETE FROM sessions WHERE user=?", (key,))
+                if target["active"]:
+                    printing.revoke(db, key)
                 log(db, actor, "audit.block" if target["active"] else "audit.unblock", target["login"])
             elif op in ("token", "revoke"):
+                printing.revoke(db)
                 token = secrets.token_urlsafe(32) if op == "token" else None
                 db.execute("UPDATE settings SET token=?,seen=NULL", (digest(token) if token else None,))
                 log(db, actor, "audit.issue" if token else "audit.revoke")

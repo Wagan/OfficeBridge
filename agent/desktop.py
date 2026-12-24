@@ -27,7 +27,7 @@ except SystemExit as exc:
         messagebox.showerror("OfficeBridge", str(exc))
     raise
 
-from agent import windows, updates
+from agent import windows, updates, printing
 import officebridge_updates as releases
 import subprocess
 import webbrowser
@@ -112,6 +112,7 @@ class Window:
         self.worker = None
         self.stop = threading.Event()
         self.events = queue.Queue()
+        self.printing = printing.Controller(home, self.events)
         self.last_error = None
         self.lost_connection = False
         self.closing = False
@@ -123,7 +124,7 @@ class Window:
         self.labels = {}
         self.history = deque(maxlen=500)
         self.current = "agent.stopped"
-        self.last_time = "—"
+        self.last_time = "вЂ”"
         root.minsize(630, 510)
         root.geometry("730x610")
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -144,7 +145,7 @@ class Window:
             ("url", "agent.url"), ("token", "agent.token"), ("folder", "agent.folder"),
             ("cert", "agent.cert"), ("interval", "agent.interval")], 1):
             ttk.Label(panel, textvariable=self.label(title)).grid(row=i, column=0, sticky="w", pady=5, padx=(0,12))
-            entry = ttk.Entry(panel, show="●" if key == "token" else "")
+            entry = ttk.Entry(panel, show="в—Џ" if key == "token" else "")
             entry.bind("<Control-KeyPress>", entry_shortcut)
             entry.grid(row=i, column=1, sticky="ew", pady=4)
             self.inputs[key] = entry
@@ -167,6 +168,9 @@ class Window:
             self.controls.append(b)
         self.pause_button = ttk.Button(buttons, textvariable=self.label("agent.pause"), command=self.pause, state="disabled")
         self.pause_button.pack(side="left")
+        self.print_button = ttk.Button(buttons, textvariable=self.label("print.printers"),
+                                       command=self.choose_printers)
+        self.print_button.pack(side="left", padx=8)
         self.updating = False
         self.ready = None
         self.preview = tk.BooleanVar()
@@ -195,8 +199,56 @@ class Window:
         self.root.after(150, self.poll)
         if getattr(sys, "frozen", False) and (home/"upgrade.json").exists():
             self.root.after(250, self.finish_update)
-        elif "--auto" in sys.argv and self.config.get("secret") and self.auto.get():
-            self.root.after(250, self.start)
+        else:
+            self.printing.configure(self.config)
+            if "--auto" in sys.argv and self.config.get("secret") and self.auto.get():
+                self.root.after(250, self.start)
+
+    def choose_printers(self):
+        if not self.config.get("secret"):
+            self.event("agent.enter_token")
+            return
+        self.print_button.configure(state="disabled")
+        def scan():
+            try:
+                self.events.put(("devices", printing.winprint.devices()))
+            except Exception:
+                self.events.put(("devices", None))
+        threading.Thread(target=scan, daemon=True).start()
+
+    def printer_dialog(self, names):
+        self.print_button.configure(state="normal")
+        if names is None:
+            self.event("print.device")
+            return
+        url = self.config["url"]
+        selected = printing.selection(self.home,url)["bindings"]
+        dialog = tk.Toplevel(self.root)
+        dialog.title(translate("print.printers",self.lang))
+        dialog.transient(self.root)
+        dialog.grab_set()
+        ttk.Label(dialog,text=translate("print.choose",self.lang),wraplength=460).pack(padx=16,pady=12)
+        choices = tk.Listbox(dialog,selectmode="multiple",exportselection=False,width=65)
+        choices.pack(padx=16,fill="both",expand=True)
+        for i,name in enumerate(names):
+            choices.insert("end",name)
+            if any(row["name"]==name for row in selected.values()):
+                choices.selection_set(i)
+        def apply_selection():
+            picked = [names[i] for i in choices.curselection()]
+            if not messagebox.askokcancel(dialog.title(),translate("print.confirm",self.lang),
+                                          parent=dialog):
+                return
+            dialog.destroy()
+            self.print_button.configure(state="disabled")
+            def save_selection():
+                try:
+                    printing.configure(self.home,url,picked)
+                    self.events.put(("published",True))
+                except Exception:
+                    self.events.put(("published",False))
+            threading.Thread(target=save_selection,daemon=True).start()
+        ttk.Button(dialog,text=translate("agent.save",self.lang),command=apply_selection).pack(pady=12)
 
     def update_task(self, kind, fn):
         self.updating = True
@@ -233,6 +285,9 @@ class Window:
                 releases.require(state.exists() == snapshot.exists())
                 if snapshot.exists():
                     releases.require(state.read_bytes() == snapshot.read_bytes())
+                for copy in (folder/"profile").iterdir():
+                    if copy.name == "printers.json" or copy.match("print-*.sqlite"):
+                        releases.require((self.home/copy.name).read_bytes() == copy.read_bytes())
 
                 def resume():
                     updates.check_peer(self.home, self.config)
@@ -274,11 +329,13 @@ class Window:
                 self.event("update.invalid")
                 return
             self.event("update.done")
+            self.printing.configure(self.config)
             if result["running"]:
                 agent.log = lambda text:self.events.put(("log", text))
                 agent.stopped = self.stop.is_set
                 self.begin_sync(agent)
         elif kind == "staged":
+            self.printing.configure()
             self.ready = (*result, bool(self.worker))
             self.check_button.configure(state="disabled")
             self.pause()
@@ -355,6 +412,7 @@ class Window:
                     "agent.seconds")
             values["interval"] = int(values["interval"])
             token = values.pop("token")
+            reconnect_print = bool(token)
             if not token:
                 require(self.config.get("secret") and all(values[k] == self.config[k] for k in ("url","cert")),
                         "agent.new_token")
@@ -373,6 +431,8 @@ class Window:
                 values["language"] = self.config["language"]
             atomic(self.settings, values)
             self.config = values
+            if reconnect_print:
+                self.printing.configure(values)
             self.inputs["token"].delete(0,"end")
             if self.auto.get() != self.initial_auto:
                 windows.autostart(self.auto.get())
@@ -428,6 +488,15 @@ class Window:
             kind,text = self.events.get_nowait()
             if kind in ("release", "resume", "resume_error", "staged", "update_error"):
                 self.update_result(kind, text)
+            elif kind == "devices":
+                if not self.closing:
+                    self.printer_dialog(text)
+            elif kind == "published":
+                self.print_button.configure(state="normal")
+                if text and not self.closing and not self.ready:
+                    self.printing.configure(self.config)
+                elif not text:
+                    self.event("print.device")
             elif kind == "success":
                 if self.last_error:
                     self.event("agent.recovered" if self.lost_connection else "agent.resolved")
@@ -451,7 +520,8 @@ class Window:
             self.set_status("agent.paused")
             for widget in self.controls:
                 widget.configure(state="normal")
-        if self.ready and not self.worker and not self.closing:
+        printing_busy = self.printing.poll()
+        if self.ready and not self.worker and not self.closing and not printing_busy:
             folder, tag, settings, running = self.ready
             self.ready = None
             try:
@@ -460,8 +530,9 @@ class Window:
                 self.closing = True
             except Exception:
                 self.check_button.configure(state="normal")
+                self.printing.configure(self.config)
                 self.event("update.invalid")
-        if self.closing and not self.worker:
+        if self.closing and not self.worker and not printing_busy:
             self.root.destroy()
         else:
             self.root.after(150,self.poll)
@@ -473,6 +544,7 @@ class Window:
 
     def close(self):
         self.closing = True
+        self.printing.configure()
         self.pause()
 
 
@@ -494,4 +566,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import multiprocessing
+    multiprocessing.freeze_support()
+    if sys.argv[1:] == ["--pdf-worker"]:
+        from agent.pdf_worker import run
+        run()
+    else:
+        main()

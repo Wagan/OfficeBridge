@@ -3,6 +3,8 @@
 # Email: vagan@magnetoring.am
 # Date: 21.12.2026
 # Windows x64, CPython 3.12.10. Runtime and build wheels verified against PyPI.
+pywin32==312 --hash=sha256:b457f6d628a47e8a7346ce22acb7e1a46a4a78b52e1d17e1af56871bd19a93bc
+pypdfium2==5.16.0 --hash=sha256:20b6c37a2e88c2f8a446f4c64fa782fb55851202026bff743583be7ea7be47dc
 altgraph==0.17.5 --hash=sha256:f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597
 anyio==4.16.0 --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
 certifi==2026.11.20 --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f

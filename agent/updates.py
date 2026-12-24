@@ -66,7 +66,7 @@ def launch(home, settings, folder, installed, target, running):
     profile(home, settings)
     backup = folder/"profile"
     backup.mkdir(mode=0o700)
-    for name in ("settings.json", "state.json"):
+    for name in ("settings.json", "state.json", "printers.json", *(p.name for p in home.glob("print-*.sqlite"))):
         source = home/name
         if source.exists():
             info(source)

@@ -146,7 +146,7 @@ def trial(docker, compose, data, name):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     cid = compose("run", "-d", "--rm", "--name", name, "--no-deps", "--pull", "never", "-e",
-                  f"OFFICEBRIDGE_PORT={port}", "server", capture=True).strip()
+                  f"OFFICEBRIDGE_PORT={port}", "-e", "OFFICEBRIDGE_TRIAL=1", "server", capture=True).strip()
     require(re.fullmatch("[0-9a-f]{12,64}", cid), "Unknown validation container")
     try:
         probe(port, data, lambda: docker("inspect", "-f", "{{.State.Running}}", cid,

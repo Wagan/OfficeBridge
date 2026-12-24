@@ -2,17 +2,17 @@
 
 Project author — Vagan Sarukhanov
 
-Basis — [Technical specification, revision 1.2](SPECIFICATION.md), with the architectural additions agreed on 18.12.2026.
+Basis — [Technical specification, revision 1.3](SPECIFICATION.md), including the printing roadmap agreed on 24 December 2026.
 
 **Status.** The original v0.1 plan was submitted for approval and subsequently accepted. Stages 1, 1.1, 2, 2.1 and 3 have been accepted. The Stage 2 checkpoint is `f125101778d2d4eff19e925d57cae573e20481b7`. Stage 3.1 and Stage 4 acceptance remain open. The first [pre-releases](STAGE_3_1_REPORT.md#pre-release-source-references) are available and the pilot is underway. The [Stage 5S pilot upgrade](STAGE_5_STORAGE_PLAN.md#pilot-upgrade) to Server 0.1.1 RC1 was accepted along with the visual web interface review. Automatic cleanup was initially off after migration and was subsequently enabled in the pilot. Undated entries stay protected. See the [pre-release record](STAGE_5_STORAGE_PLAN.md#pilot-acceptance-and-pre-release). The author accepted [v0.1.2 within the agreed pilot scope](STAGE_0_1_2_UPDATE_PLAN.md#pilot-acceptance-and-remaining-limits). The author also accepted the [WebDAV pilot](STAGE_0_1_3_WEBDAV_PLAN.md). Server runs 0.1.3 RC1 and Windows Agent remains on 0.1.2 RC1.
 
-**Goal.** Provide a small office with bidirectional file exchange between one shared Windows folder and several users' browsers. A single agent initiates HTTPS connections to the server. No inbound ports are needed on the office PC.
+**Goal.** Provide bidirectional file exchange and remote PDF printing through one office PC. Users access files through Web or optional WebDAV and submit PDFs through Web. A single agent initiates HTTPS connections to the server. No inbound ports are needed on the office PC.
 
 ## Minimal architecture
 
-- **Server** — Python, FastAPI and SQLite. Keep API, authorization, database and file handling modules in `server/`. Store file contents and recycle bin data outside the web root. The database holds accounts, sessions, one agent's details and token verifier, the file catalog with hashes and recycle bin markers, and the operation log.
-- **Web interface** — HTML, CSS and JavaScript in `web/`. Users manage files and the recycle bin. Administrators also manage users and the agent token. The interface was Russian-only through Stage 2. Stage 2.1 added English and Armenian.
-- **Windows agent** — Python. Keep the GUI, HTTPS client and synchronization module in `agent/`. Persist the last confirmed state locally outside the exchange folder using relative paths, object types and SHA-256. Protect the token.
+- **Server** — Python, FastAPI and SQLite. Keep API, authorization, database and file handling modules in `server/`. Store file contents and recycle bin data outside the web root. The database holds accounts, sessions, one agent's details and token verifier, the file catalog with hashes and recycle bin markers, and the operation log. Print Schema 1 adds printer publications, queue state and limits. Keep private print bodies outside the shared file store.
+- **Web interface** — HTML, CSS and JavaScript in `web/`. Users manage files, the recycle bin and their print jobs. Administrators also manage users, the Agent token, print limits and the full queue. The interface was Russian-only through Stage 2. Stage 2.1 added English and Armenian.
+- **Windows agent** — Python. Keep the GUI, HTTPS client and synchronization module in `agent/`. Persist the last confirmed state locally outside the exchange folder using relative paths, object types and SHA-256. Protect the token. Run the independent print worker in the same Agent and keep its execution journal outside the synchronized tree.
 - **Testing and startup** — pytest in `tests/`, Docker Compose and Nginx for Ubuntu 24.04 LTS. Only anonymized settings and synthetic test data may enter the repository.
 - **Localization from Stage 2.1** — one shared `locales/` directory for language resources. Keep translated text independent of application logic and API identifiers.
 - **Delivery from Stage 3.1** — separate development tools, installed components and persistent user data. Keep installation and update procedures independent of the source checkout.
@@ -89,10 +89,10 @@ A 64 MiB Internet round trip and a 128 MiB download passed. The 90-second server
 
 ## Preliminary roadmap after v0.1
 
-- **v0.1.1 · Stage 5S** covers [storage and recycle bin management](STAGE_5_STORAGE_PLAN.md), quota warnings and practical upgrade trials. The local agent bin interface is deferred to a separate task. These trials extend the installation, update and rollback checks required for v0.1. The suffix distinguishes this maintenance work from Stage 5 in Specification 1.2, which remains reserved for PDF printing.
+- **v0.1.1 · Stage 5S** covers [storage and recycle bin management](STAGE_5_STORAGE_PLAN.md), quota warnings and practical upgrade trials. The local agent bin interface is deferred to a separate task. These trials extend the installation, update and rollback checks required for v0.1. The suffix distinguishes this maintenance work from Stage 5 in the specification, which starts the shared printing subsystem.
 - **v0.1.2 · Simplified Component Updates — accepted for the pilot.** Both signed releases were discovered through GitHub Releases with RCs enabled. The [server handover](STAGE_0_1_2_UPDATE_PLAN.md#server-pilot-acceptance) preserved data and API 1 / schema 2. The author verified the Windows installer, backed up the profile and upgraded Agent 0.1.0 RC1 in place. Settings, token and shared folder were retained. Synchronization resumed without an observed bulk retransmission. The author confirmed a new file reached the server from the office PC. See [remaining limits](STAGE_0_1_2_UPDATE_PLAN.md#pilot-acceptance-and-remaining-limits).
 - **v0.1.3 · WebDAV — accepted for the pilot on 24 December 2026.** The one-command signed server upgrade preserved API 1 and schema 2. The author mapped O: with Windows WebClient and verified direct editing in Word, Excel and PowerPoint, including paths with spaces. The [acceptance record](STAGE_0_1_3_WEBDAV_PLAN.md#7-pilot-acceptance) covers nested folders, Latin and Cyrillic names, other applications and the initial issue that could no longer be reproduced.
-- **v0.2.0** will introduce remote PDF printing through the web interface as described in Stage 5.
+- **v0.2** introduces the shared queue and Web PDF printing. The author accepted the [local RC1 results](STAGE_0_2_PRINTING_PLAN.md#local-rc1-acceptance). Native IPPS follows conditionally in v0.2.1.
 
 Updates remain manually initiated. The 0.1.3 RC1 label used in LAB 012 identifies a test candidate only.
 
@@ -100,23 +100,31 @@ Updates remain manually initiated. The 0.1.3 RC1 label used in LAB 012 identifie
 
 Explore GitHub Sponsors and voluntary contributions to support development. Offer paid support for installation, upgrades and ongoing maintenance. Evaluate **OfficeBridge Cloud** as an optional hosted service alongside self-hosting. Scope, pricing, service commitments and handling of customer data require separate decisions. The Apache 2.0 license remains unchanged. This roadmap does not enable payments, enroll the project in a program or authorize implementation.
 
-## Stage 5. v0.2 — remote PDF printing
+## Stage 5. v0.2 — shared queue and Web PDF
 
-Use the existing server and Windows agent. Publish selected office printers and their capabilities. Let users submit PDFs from the browser, choose supported print settings and follow job status. Queue jobs and prevent duplicate submissions after reconnection.
+**Local acceptance complete.** The author accepted Server and Windows Agent 0.2.0 RC1 on 24 December 2026. See the [acceptance record](STAGE_0_2_PRINTING_PLAN.md#local-rc1-acceptance). Both PDF sources, settings, queue operations, printer publication and administrator visibility passed. The product Agent automatically processes authorized work on selected printers. Per-job confirmation was confined to the lab.
 
-**Acceptance.** A browser-submitted PDF prints on the selected authorized office printer. Status and errors are visible. Reconnection does not resubmit the job.
+1. Prove API generation 1 and schema 2 compatibility with additive Print Schema 1. Exercise signed upgrade and rollback with synthetic jobs before deployment.
+2. Keep one Agent with independent print and sync workers. Publish selected queues and capabilities. Build a single format-independent queue with immutable inputs, integrity checks, a durable execution journal and explicit uncertain outcomes.
+3. Accept new uploads and version-pinned PDFs from Files. Apply the [administrator limits](SPECIFICATION.md#32-v02--shared-printing-subsystem-and-web-pdf-stage-5), validate the ticket and bound PDF rendering with standard Windows controls. All active users can print on published printers. Users see their own jobs and administrators see the whole queue.
 
-## Stage 6. v0.3 — extended printing
+**Device coverage.** Kyocera ECOSYS M8124cidn produced color simplex output at 600 dpi and monochrome duplex output from a shared PDF. Canon LBP621C reached the Windows queue. The author deferred physical output verification on that device.
 
-Add DOCX, XLSX and common image formats. Automatically prepare these files for printing using available conversion tools.
+**Before pilot rollout.** Build from the approved revision, review packaged licenses and subprocess isolation, verify signed artifacts and exercise the established upgrade and rollback paths. Keep the existing pilot unchanged until authorized.
 
-**Acceptance.** Each supported format prints without manual conversion to PDF.
+## Stage 5.1. v0.2.1 — native IPPS, conditional
 
-## Stage 7. v1.0 — direct Windows printing
+Product IPPS remains disabled. Require separate revocable print credentials linked to active OfficeBridge accounts, reliable Windows profile isolation, verified TLS, path selection and measured format support. Map IPPS operations into the Stage 5 queue. Record any IT setup required. Preserve Web printing if prerequisites fail.
 
-Investigate IPP/IPPS feasibility, compatibility with Windows printing, required permissions and security policies. Confirm technical feasibility before integrating remote printers into the standard Windows print subsystem.
+**Acceptance.** Use standard application print dialogs without manual conversion or an additional remote client. Verify both destinations, identity isolation, settings, statuses and reconnect behavior.
 
-**Acceptance.** Users with the necessary permissions can print directly from Windows applications via IPP/IPPS. Unauthorized access remains blocked.
+## Stage 6. v0.3 — operational improvements
+
+Select features and measurable acceptance cases from pilot feedback. Browser conversion of additional formats remains a candidate.
+
+## Stage 7. v1.0 — stable full release
+
+Qualify the agreed product as a whole. Confirm security, compatibility, installation, upgrades, safe restoration and operator documentation before stable release.
 
 ## Workflow and scope
 
@@ -124,4 +132,4 @@ Present verification results and wait for the author's confirmation after each s
 
 Follow the [authorship and language rules](../AGENTS.md). English is the official language of the public repository. Communication with the author, technical discussions and terminal summaries remain in Russian.
 
-Multiple spaces, multiple agents per folder, complex permissions, complete version history, partial download resumption and more complex synchronization are deferred to later releases. Printing follows its own sequence under the specification, with PDF in v0.2, additional formats in v0.3 and Windows integration in v1.0 after compatibility and feasibility checks.
+Multiple spaces, multiple agents per folder, complex permissions, complete version history, partial download resumption and more complex synchronization are deferred to later releases. The printing stages above follow Specification 1.3.

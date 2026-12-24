@@ -5,11 +5,11 @@
 
 **Original creation date** — 16.12.2026
 
-**Last revised** — 18.12.2026
+**Last revised** — 24.12.2026
 
-**Specification revision** — 1.2
+**Specification revision** — 1.3
 
-The architectural additions agreed on 18.12.2026 cover Stages 2.1 and 3.1, the numbering of subsequent printing stages and the public repository language policy.
+Revision 1.3 retains the prior file and update requirements and revises the printing roadmap and acceptance criteria. The [printing plan](STAGE_0_2_PRINTING_PLAN.md) records the technical gates.
 
 ### 1. Purpose
 
@@ -29,6 +29,8 @@ All communication between components uses HTTPS. The agent initiates connections
 
 In v0.1, one Windows agent synchronizes one shared folder for a small office with the server. Multiple users access it through a browser. The architecture must allow additional office computers and printers in later versions.
 
+Windows clients can map the existing folder through opt-in HTTPS WebDAV. Direct printing through the standard Windows print dialog is the second native integration, subject to the Stage 5.1 feasibility gate. Both use the existing server. A single office Agent runs file synchronization and printing independently.
+
 ### 3. Functional requirements
 
 #### 3.1. Version v0.1 — file exchange
@@ -36,7 +38,7 @@ In v0.1, one Windows agent synchronizes one shared folder for a small office wit
 **Access and operations**
 
 - Each user signs in with an individual account. The two roles are user and administrator. Users work with the shared folder. Administrators also manage accounts and agent access.
-- The administrator registers the single agent and issues an individual revocable token. The agent can only perform exchange operations and report its own status.
+- The administrator registers the single agent and issues an individual revocable token. In v0.1 the agent performs exchange operations and reports its own status. Stage 5 adds printer publication and execution scoped to that same agent.
 - Users can upload and download files in the browser, create, rename and delete files and nested directories, and restore deleted items from the recycle bin.
 - The server displays agent status, logs file operations and limits total storage, including the recycle bin and temporary uploads.
 
@@ -51,28 +53,27 @@ In v0.1, one Windows agent synchronizes one shared folder for a small office wit
 
 **Scope.** Keep the code and database structure as small as the requirements allow. Defer multiple exchange spaces, multiple agents per folder, complex permission hierarchies, complete version history, partial download resumption and complex synchronization protocols.
 
-#### 3.2. Version v0.2 — remote printing, Stage 5
+#### 3.2. v0.2 — shared printing subsystem and Web PDF, Stage 5
 
-Use the existing server and Windows agent to print PDF documents submitted through the web interface.
+- Publish only locally selected office queues and their supported settings. Bind each publication to a persistent Agent identifier independent of its revocable credential. Do not accept client-supplied device addresses or commands.
+- All active users can submit to any published printer. Users see only their own jobs. Administrators see the entire queue and configure limits. No individual printer grants are required.
+- Accept both a new PDF upload and an existing PDF selected in Files. Bind the submission to the authorized version at send time. Subsequent replacement, rename, recycling or deletion cannot change the queued document. Reject a stale selection explicitly.
+- Use one format-independent queue for Web and future IPPS requests. Seal the content digest, length, format, owner, destination and ticket. Verify integrity before dispatch. Report progress, failures and uncertain outcomes. Never automatically repeat a potentially submitted job after reconnect or restart.
+- Offer supported media, orientation, copies, color or monochrome, duplex and 300 or 600 dpi only where driver capabilities and resource measurements permit. Bound PDF execution with standard process isolation and resource controls.
+- Initial administrator-adjustable limits are 128 MiB per PDF, 500 pages, 99 copies, 1,000 impressions, 50 waiting jobs, a separate 1 GiB print quota, 24 hours waiting time and 30 days of history. Apply all limits together. One printed side counts as one impression per copy.
+- Retain API generation 1 and extend schema 2 with independently versioned print schema 1 only after proving backward compatibility and safe upgrade and rollback. If this fails, obtain approval for a migration path before release.
 
-- Retrieve the list of printers available on the office computer.
-- Publish selected printers in the web interface.
-- Accept PDF documents for printing.
-- Let the user select a printer, number of copies, paper size, orientation and duplex mode when supported.
-- Maintain a print queue.
-- Deliver jobs to the agent for execution through Windows.
-- Display job status and errors.
-- Prevent duplicate submission of the same job after reconnection.
+#### 3.3. v0.2.1 — native Windows printing, Stage 5.1
 
-#### 3.3. Version v0.3 — extended printing, Stage 6
+After confirming feasibility, expose the same published queues over authenticated IPPS on HTTPS port 443. Target standard Windows Print dialogs without a browser, manual PDF conversion, VPN or extra remote client software. Require verified server identity, authenticated users, supported document formats and reliable queue selection. Document any necessary administrative provisioning. Keep Web PDF available if the native path is blocked.
 
-Support DOCX, XLSX and common image formats. Automatically prepare documents for printing with available conversion tools.
+#### 3.4. v0.3 — operational improvements, Stage 6
 
-#### 3.4. Version v1.0 — Windows integration, Stage 7
+Prioritize extensions from pilot evidence. Additional browser formats such as DOCX, XLSX and images require a separate scope decision.
 
-Allow remote printers to connect to the standard Windows print subsystem so users can print directly from applications.
+#### 3.5. v1.0 — stable release, Stage 7
 
-Use the standard IPP/IPPS protocols for this integration once technical feasibility is confirmed. The final technical decision depends on compatibility research, Windows requirements and applicable security policies.
+Qualify the complete agreed feature set for stable operation, including security, interoperability, updates, recovery and documentation.
 
 ### 4. User interface
 
@@ -85,7 +86,7 @@ The web interface must provide the following sections.
 - Settings
 - Operation log
 
-In v0.1 the recycle bin is available under Files. Printers and Print jobs are introduced in v0.2.
+In v0.1 the recycle bin is available under Files. In v0.2, Printers supports PDF upload, Files offers printing of a selected PDF, Print jobs follows the visibility rules in section 3.2 and Settings exposes administrator limits.
 
 In v0.1 the Windows agent must provide a simple graphical interface for configuring the connection, selecting the local folder, setting the synchronization interval, enabling or disabling startup at sign-in, and viewing connection status, errors and the event log. Printer selection is introduced in v0.2.
 
@@ -114,7 +115,7 @@ The initial interface delivered through Stage 2 is in Russian. The architecture 
 | Web interface | HTML / CSS / JavaScript |
 | Windows agent | Python |
 | Print subsystem | Windows Print Spooler / pywin32 |
-| Communication | REST API / HTTPS |
+| Communication | REST API and WebDAV over HTTPS, conditional IPPS for Stage 5.1 |
 | Deployment | Docker Compose / Nginx |
 | Version control | Git / GitHub |
 | Development and testing | Codex / pytest |
@@ -180,9 +181,10 @@ The [development plan](DEVELOPMENT_PLAN.md) retains the four original main stage
 | 3 | v0.1 | Comprehensive local testing |
 | 3.1 | v0.1 | Builds, installation and updates |
 | 4 | v0.1 | Deployment on the VPS and practical trials |
-| 5 | v0.2 | Remote PDF printing through the web interface |
-| 6 | v0.3 | Additional document and image formats |
-| 7 | v1.0 | Direct printing from Windows applications via IPP/IPPS after feasibility confirmation |
+| 5 | v0.2 | Shared print queue, Agent execution and both Web PDF sources |
+| 5.1 | v0.2.1 | Native Windows printing through IPPS after feasibility confirmation |
+| 6 | v0.3 | Improvements selected from operational evidence |
+| 7 | v1.0 | Stable full release |
 
 After each stage, the author verifies the working result and confirms progression. Access to the VPS and deployment require separate authorization after local testing and agreement on backups, coexistence with existing services and rollback.
 
@@ -198,10 +200,12 @@ The author, architect and Codex follow the workflow and authorship standard in [
 
 **Stage 3.1.** Demonstrate clean installation without development tools on the user's PC, installation of the server images, compatible upgrades and safe rollback. Confirm preservation of data and credentials, rejection of untrusted or corrupted updates, API compatibility checks and pre-migration backup.
 
-**v0.2, Stage 5.** Successfully submit a PDF through the browser to the selected office printer and display job status.
+**v0.2, Stage 5.** Print both a new upload and a selected shared PDF on published office printers. Confirm snapshot integrity after changing the source, limits, visibility, job status, independent sync and recovery without automatic duplicate output.
 
-**v0.3, Stage 6.** Successfully print the supported formats without manual conversion to PDF.
+**v0.2.1, Stage 5.1.** Demonstrate secure native printing from Windows applications with both queues, accurate settings, per-user identity and supported formats. Record required privileges and client policies.
 
-**v1.0, Stage 7.** After confirming IPP/IPPS feasibility, successfully print directly from Windows applications with the necessary system permissions.
+**v0.3, Stage 6.** Verify the separately approved improvements against real usage cases.
+
+**v1.0, Stage 7.** Pass the agreed full-product compatibility, security, deployment, recovery and usability criteria.
 
 At every stage, verify that unauthorized access to files, printers and other system resources is impossible.

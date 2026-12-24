@@ -12,9 +12,9 @@ OfficeBridge is an international open-source project of Magnetoring LLC (Armenia
 
 One Windows agent and multiple browser users can securely exchange files in both directions. The current build supports English, Russian and Armenian interfaces, nested folders, conflict handling and recycle bin recovery.
 
-**Planned features**
+**Release status**
 
-Stage 3.1 is in progress. Public deployment and remote printing remain planned. PDF printing is scheduled for v0.2, followed by additional formats in v0.3 and direct Windows printing in v1.0, subject to feasibility.
+The author accepted Web PDF printing in Server and Windows Agent 0.2.0 RC1 for local use. Signed packages are pending. Native IPPS remains disabled.
 
 ## Author
 
@@ -42,16 +42,17 @@ Stages 1, 1.1, 2, 2.1 and 3 have been accepted. Stage 3.1 is in progress.
 | v0.1 | 3.1 | Packaging, installation, updates and rollback |
 | v0.1 | 4 | VPS deployment and practical trials |
 | v0.2 | 5 | Remote PDF printing from a browser through the existing server and Windows agent |
-| v0.3 | 6 | Printing DOCX, XLSX and image files |
-| v1.0 | 7 | Direct printing from Windows applications via IPP/IPPS, subject to technical feasibility, compatibility and permissions |
+| v0.2.1 | 5.1 | Native IPPS after security qualification |
+| v0.3 | 6 | Extensions based on pilot feedback |
+| v1.0 | 7 | Stable release |
 
-See the [technical specification, revision 1.2](docs/SPECIFICATION.md) and [development plan](docs/DEVELOPMENT_PLAN.md) for full requirements and acceptance criteria.
+See the [technical specification, revision 1.3](docs/SPECIFICATION.md) and [development plan](docs/DEVELOPMENT_PLAN.md) for full requirements and acceptance criteria.
 
 ## Current status
 
-**Pilot status.** [Server and Windows Agent 0.1.2 RC1](docs/STAGE_0_1_2_UPDATE_PLAN.md#pilot-acceptance-and-remaining-limits) are in use. Stable acceptance is open. The 0.1.3 server changes below are in development.
+**Pilot** · Server 0.1.3 RC1 / Windows Agent 0.1.2 RC1 · [WebDAV](docs/STAGE_0_1_3_WEBDAV_PLAN.md)
 
-[Server 0.1.2 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.1.2-rc1) · [Agent 0.1.2 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.1.2-rc1)
+[Server 0.1.3 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.1.3-rc1) · [Agent 0.1.2 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.1.2-rc1)
 
 **Stage 3 accepted with agreed limitations.** All 147 automated tests passed. D1–D3 were fixed within the tested scope. Native Edge uploaded and downloaded a 128 MiB file (134,217,728 bytes). The Windows agent transferred the same file. All three SHA-256 digests matched. Manual checks confirmed role separation, two-way synchronization, conflicts, F5, Refresh, trash and restoration, and all three interface languages in the scenarios reviewed. After a server restart, the agent reconnected automatically and transferred a file.
 
@@ -75,6 +76,14 @@ In the [0.1.2 pilot](docs/STAGE_0_1_2_UPDATE_PLAN.md), select **Check for update
 
 Stable releases will be published through GitHub Releases. The server and agent will have independent versions with API compatibility checks. Updates may be started manually in v0.1. Packages must pass integrity and authenticity checks. Programs will be kept separate from files, settings, tokens, certificates and synchronization state so updates preserve them. Data migrations require a backup. Testing will cover clean installation, upgrades and safe rollback to a compatible previous version.
 
+### Web PDF printing in 0.2.0 RC1
+
+Update Server first, then the Windows Agent. For source runs use the matching requirements in isolated environments. Save the connection in Agent, open **Printers** and publish only the installed queues you intend to share. **Every active user can print to these devices.** While Agent is running it processes authorized jobs automatically without asking office staff to approve each job. Pausing folder sync leaves printing active. Exit Agent to stop both workers.
+
+In Web, open **Printers** to upload a PDF or **Print PDF** beside a shared file to submit a private snapshot. Check supported settings and follow **Print jobs**. Cancellation after dispatch is best effort. A Windows handoff does not confirm paper output. Check unknown outcomes at the device before another submission. See the [printing plan](docs/STAGE_0_2_PRINTING_PLAN.md) for security and release gates.
+
+Users see their own jobs. Administrators see the full queue and adjust print limits in Settings. [Local acceptance](docs/STAGE_0_2_PRINTING_PLAN.md#local-rc1-acceptance) confirmed color simplex at 600 dpi and monochrome duplex on Kyocera ECOSYS M8124cidn. For Canon LBP621C only Windows queue handoff was confirmed.
+
 ### Windows network drive (Server 0.1.3 development sources)
 
 WebDAV is off by default. Install the updated server requirements. Set `OFFICEBRIDGE_WEBDAV=1` in the server environment before starting the process. For packaged installations see the [operator guide](packaging/server/README.md#webdav). Keep the existing HTTPS origin and a trusted certificate. API 1, schema 2 and Agent 0.1.2 remain supported.
@@ -97,7 +106,7 @@ Run migration only with the server stopped. Supply the directory containing `off
 
 The command changes only the specified directory. It creates a backup of the original database under `backup-stage1-…` and a new `objects` directory. Before applying it to live data, check free space and review the verification and rollback procedures in the [report](docs/STAGE_1_1_REPORT.md). A fresh installation does not require migration.
 
-## Server 0.1.3 development sources
+## Server 0.2.0 development sources
 
 The server requires schema 2 and retains API generation 1 for Agent 0.1.0. Stop the old server. For an existing file-backed source installation, follow the [offline upgrade plan](docs/STAGE_5_STORAGE_PLAN.md#offline-upgrade-paths) on an isolated copy first. Use the command below after any required Stage 1 BLOB conversion. The migration verifies a sibling backup before changing SQLite. Automatic cleanup stays off after upgrade until an administrator enables it. Fresh source installs default to hourly cleanup, 1,024 MiB and 30 days. The oldest dated folders can be deleted in full before 30 days if the bin exceeds its limit.
 

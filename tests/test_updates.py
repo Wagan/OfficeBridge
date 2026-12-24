@@ -85,7 +85,7 @@ def test_installed_server_bundle(change, host, monkeypatch, tmp_path):
     folder = tmp_path/"release"
     signed, app = folder/"signed", folder/"app"
     signed.mkdir(parents=True)
-    tag = "server-v0.1.3-rc1"
+    tag = "server-v0.2.0-rc1"
     archive = signed/candidate(tag)["file"]
     files = {"compose.yaml": b"original", "image.id": candidate(tag)["image_id"].encode(),
              "SHA256SUMS": b"original checksums"}
@@ -95,7 +95,7 @@ def test_installed_server_bundle(change, host, monkeypatch, tmp_path):
             item.size = len(data)
             tar.addfile(item, io.BytesIO(data))
     host.unpack(archive, app)
-    raw = json.dumps(candidate("server-v0.1.4-rc1" if change == "tag" else tag, archive.read_bytes())).encode()
+    raw = json.dumps(candidate("server-v0.2.1-rc1" if change == "tag" else tag, archive.read_bytes())).encode()
     (signed/"manifest.json").write_bytes(raw)
     (signed/"OfficeBridge.cer").write_bytes(b"cert")
     (signed/"manifest.sig").write_bytes(b"bad" if change == "signature" else b"sig")
@@ -149,6 +149,15 @@ def test_order(feed):
     assert u.discover("server", "server-v0.1.1", True)["tag"] == "server-v0.1.2-rc10"
     assert u.discover("server", "server-v0.1.2", True) is None
     assert u.version("agent", "agent-v01.1.2") is None
+
+
+@pytest.mark.parametrize("component,old", [("agent","agent-v0.1.2-rc1"),("server","server-v0.1.3-rc1")])
+def test_print_preview_metadata(component,old,feed):
+    tag = component+"-v0.2.0-rc1"
+    feed(old,tag)
+    assert u.discover(component,old,False) is None
+    assert u.discover(component,old,True)["tag"] == tag
+    assert u.discover(component,tag,True) is None
 
 
 def test_pages(feed):
@@ -206,7 +215,7 @@ def test_admin_only(admin, service, monkeypatch):
     assert called == []
     result = admin.post("/api/updates?preview=true").raise_for_status().json()
     assert result["tag"] == "server-v0.1.4-rc1"
-    assert called == [("server", "server-v0.1.3-rc1", True)]
+    assert called == [("server", "server-v0.2.0-rc1", True)]
     assert admin.post("/api/upgrade").status_code in (404,405)
 
 
@@ -222,8 +231,16 @@ def test_agent_handoff(tmp_path, admin, service, feed, monkeypatch):
     monkeypatch.setattr(updates.windows, "decode", lambda *_:token)
     agent = Agent(settings["url"], token, folder, home/"state.json", settings["cert"])
     agent.cycle()
-    before = {p.name:p.read_bytes() for p in home.glob("*.json")}
-    old, new = "agent-v0.1.2-rc1", "agent-v0.1.2"
+    from agent.printing import journal
+    import sqlite3
+    key = "a"*32
+    (home/"printers.json").write_text(json.dumps(dict(agent=key,url=settings["url"],bindings={})))
+    ledger = home/("print-"+key+".sqlite")
+    db = sqlite3.connect(ledger)
+    journal(db)
+    db.close()
+    before = {p.name:p.read_bytes() for p in [*home.glob("*.json"),ledger]}
+    old, new = "agent-v0.1.2-rc1", "agent-v0.2.0-rc1"
     feed(old, new)
     stage = updates.stage(home, settings, old, candidate(new))
     started = []
@@ -238,7 +255,7 @@ def test_agent_handoff(tmp_path, admin, service, feed, monkeypatch):
     assert {name:(stage/"profile"/name).read_bytes() for name in before} == before
     # Simulate the confirmed reopening, then stage another release from the same profile.
     (home/"upgrade.json").unlink()
-    latest = "agent-v0.1.3-rc1"
+    latest = "agent-v0.2.0"
     feed(new, latest)
     second = updates.stage(home, settings, new, candidate(latest))
     with updates.windows.lock(home):
@@ -353,7 +370,7 @@ def agent_dialog(tmp_path, monkeypatch):
         while ui.updating and time.monotonic() < until:
             root.update()
             time.sleep(.02)
-        assert checks == [("agent", "agent-v0.1.2-rc1", True)]
+        assert checks == [("agent", "agent-v0.2.0-rc1", True)]
         assert not ui.updating and not ui.ready
         assert not list(tmp_path.iterdir())
     finally:
@@ -393,7 +410,7 @@ def test_web_updates(client, service, monkeypatch):
         for code in ("hy", "ru", "en"):
             page.select_option("#language", code)
             expect(page.locator("#checkUpdate")).to_be_visible()
-        assert calls == [("server", "server-v0.1.3-rc1", True)]
+        assert calls == [("server", "server-v0.2.0-rc1", True)]
         page.uncheck("#preview")
         expect(page.locator("#upgrade")).to_be_hidden()
         browser.close()

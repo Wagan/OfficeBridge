@@ -16,7 +16,7 @@
 <label><span data-i18n="web.password"></span><input name="password" type="password" required autocomplete="current-password"></label>
 <button class="primary" data-i18n="web.submit"></button></form>
 <main hidden id="workspace">
-<nav><button data-tab="files" data-i18n="web.files"></button><button data-tab="trash" data-i18n="web.bin"></button><button data-tab="settings" data-i18n="agent.settings"></button><button data-tab="events" data-i18n="web.events"></button></nav>
+<nav><button data-tab="files" data-i18n="web.files"></button><button data-tab="trash" data-i18n="web.bin"></button><button data-tab="printers" data-i18n="print.printers"></button><button data-tab="jobs" data-i18n="print.jobs"></button><button data-tab="settings" data-i18n="agent.settings"></button><button data-tab="events" data-i18n="web.events"></button></nav>
 <section>
 <div class="row"><h1 id="title"></h1><button id="refresh" data-i18n="web.refresh"></button></div>
 <div id="summary"></div>
@@ -44,6 +44,7 @@
 <div id="list"></div>
 <div id="dav" hidden><span id="davHelp"></span> <code id="davUrl"></code></div>
 <div id="settings" hidden>
+<div id="printLimits"></div>
 <h2 data-i18n="update.title"></h2>
 <div class="row"><label><input id="preview" type="checkbox"> <span data-i18n="update.preview"></span></label>
 <button id="checkUpdate" data-i18n="update.check"></button></div>

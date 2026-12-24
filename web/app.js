@@ -6,6 +6,7 @@
 const el = id => document.getElementById(id);
 let state, parentId = null, tab = "files", replacement = null;
 let packs, lang, currentNotice;
+let printSource, printTimer, printRequest = 0;
 const preference = "officebridge.language";
 
 function t(key, params = {}) {
@@ -107,6 +108,10 @@ el("checkUpdate").onclick = action(async () => {
 });
 let stateRequest = 0;
 function loggedOut() {
+  clearTimeout(printTimer);
+  printSource = null;
+  el("list").replaceChildren();
+  el("printLimits").replaceChildren();
   ++stateRequest;
   clearTimeout(retryTimer);
   state = null;
@@ -227,6 +232,11 @@ function fileRow(item) {
   row.append(button(title, () => item.folder ? openFolder(item.id) : download(item), "link"),
     node("span", (item.folder ? "" : size(item.size) + " · ") + date(item.modified), "meta"));
   if (!item.folder) row.append(button(t("web.download"), () => download(item)), button(t("web.replace"), () => pick(item)));
+  if (!item.folder && /\.pdf$/i.test(item.name)) row.append(button(t("print.send"), () => {
+    printSource = item;
+    tab = "printers";
+    render();
+  }));
   row.append(button(t("web.rename"), async () => {
     const name = prompt(t("web.new_name"), item.name);
     if (name) await change("rename",{id:item.id,name});
@@ -283,7 +293,118 @@ el("emptyTrash").onclick = action(async () => {
     await change("empty_trash", {confirm:"empty"});
 });
 
+function printField(container, key, values, maximum) {
+  const label = node("label", t("print." + key));
+  const control = node(Array.isArray(values) ? "select" : "input", "");
+  control.name = key;
+  if (Array.isArray(values)) {
+    for (const value of values) {
+      const text = ["media","dpi"].includes(key) ? String(value).toUpperCase() : t("print." + value);
+      control.add(new Option(text, value));
+    }
+  } else {
+    control.type = "number";
+    control.min = 1;
+    control.max = maximum;
+    control.required = true;
+    control.value = values;
+  }
+  label.append(control);
+  container.append(label);
+}
+function printView({printers, jobs, limits, maximum, seen, stale}) {
+  const list = el("list");
+  if (tab === "settings") {
+    const form = node("form", "", "printGrid");
+    for (const [k,v] of Object.entries(limits)) printField(form,k,v,maximum[k]);
+    form.append(node("button",t("agent.save"),"primary"));
+    form.onsubmit = action(async () => {
+      await api("print/limits",Object.fromEntries(Array.from(new FormData(form), ([k,v]) => [k,Number(v)])));
+      notice(problem("agent.saved"));
+    });
+    el("printLimits").replaceChildren(node("h3",t("print.limits")),form);
+    return;
+  }
+  list.replaceChildren(node("p",[stale && t("print.offline"),seen && t("print.seen",{date:date(seen)})]
+    .filter(Boolean).join(" · ")));
+  if (tab === "jobs") {
+    if (!jobs.length) list.append(node("p",t("print.empty")));
+    for (const job of jobs) {
+      const row = node("div","","item"), x = job.ticket;
+      row.append(node("span",[date(job.created),job.login,job.label,job.id.slice(0,8),
+        x.media.toUpperCase(),t("print."+x.orientation),t("print."+x.color),t("print."+x.sides),
+        x.dpi+" dpi",t("print.copies")+" "+x.copies].join(" · ")),
+        node("strong",t("print."+job.state)));
+      if (job.reason) row.append(node("span",t("print."+job.reason)));
+      if (["queued","leased","dispatch"].includes(job.state)) row.append(button(t("print.cancel"),async () => {
+        await api("print/cancel",{id:job.id});
+        render();
+      }));
+      list.append(row);
+    }
+    return;
+  }
+  if (!printers.length) return list.append(node("p",t("print.none")));
+  const form = node("form","","printGrid"), picker = node("select",""), file = node("input","");
+  const source = printSource, settings = node("div","","printGrid");
+  const label = node("label",t("print.printers"));
+  for (const p of printers) picker.add(new Option(p.name,p.id));
+  label.append(picker);
+  file.type = "file";
+  file.accept = ".pdf,application/pdf";
+  file.required = true;
+  file.setAttribute("aria-label","PDF");
+  form.append(label,source ? node("strong",source.name) : file,settings);
+  picker.onchange = () => {
+    settings.replaceChildren();
+    const caps = printers[picker.selectedIndex].caps;
+    for (const k of ["media","orientation","color","sides","dpi"]) printField(settings,k,caps[k]);
+    printField(settings,"copies",1,Math.min(caps.copies,limits.copies,limits.impressions));
+  };
+  picker.onchange();
+  const submit = node("button",t("print.send"),"primary");
+  form.append(submit);
+  list.append(node("p",t("print.summary",limits)),form);
+  let key;
+  form.oninput = () => { key = null; };
+  form.onsubmit = action(async () => {
+    if (submit.disabled) return;
+    const ticket = Object.fromEntries(new FormData(form)), pdf = file.files[0];
+    ticket.copies = Number(ticket.copies);
+    ticket.dpi = Number(ticket.dpi);
+    if ((source || pdf).size > limits.pdf_mb * 1048576) throw problem("error.print_limit");
+    key ||= crypto.randomUUID().replaceAll("-","");
+    const headers = {"X-Print-Key":key,"X-Printer":picker.value,"X-Ticket":JSON.stringify(ticket)};
+    for (const field of form.elements) field.disabled = true;
+    try {
+      headers["X-SHA256"] = source ? source.sha : await hash(pdf);
+      if (!form.isConnected) return;
+      if (source) headers["X-Entry"] = String(source.id);
+      await api("print/submit",source ? new Blob([]) : pdf,headers);
+      if (form.isConnected) {
+        printSource = null;
+        tab = "jobs";
+        render();
+      }
+    } finally {
+      for (const field of form.elements) field.disabled = false;
+    }
+  });
+}
+async function loadPrint() {
+  const seq = ++printRequest, session = state, view = tab;
+  const current = () => session === state && seq === printRequest && view === tab;
+  try {
+    const data = await api("print");
+    if (current()) printView(data);
+  } catch (e) {
+    if (current()) notice(e);
+  } finally {
+    if (current() && tab === "jobs") printTimer = setTimeout(loadPrint,5000);
+  }
+}
 function render(languageOnly = false) {
+  clearTimeout(printTimer);
   renderStorage(languageOnly);
   el("who").textContent = state.login + " · " + t(state.admin ? "web.admin" : "web.user");
   const list = el("list");
@@ -306,6 +427,8 @@ function render(languageOnly = false) {
   el("dav").hidden = tab !== "files" || (!state.webdav && !state.admin);
   el("davHelp").textContent = t(state.webdav ? "web.dav_map" : "web.dav_off");
   el("davUrl").textContent = state.webdav ? location.origin + "/dav/" : "";
+  if (["settings","printers","jobs"].includes(tab)) loadPrint();
+  if (["printers","jobs"].includes(tab)) return;
   if (tab === "settings") {
     renderUpdate();
     el("users").replaceChildren();
@@ -340,6 +463,7 @@ function render(languageOnly = false) {
 }
 for (const b of document.querySelectorAll("nav button")) b.onclick = action(async () => {
   tab = b.dataset.tab;
+  printSource = null;
   await refresh();
 });
 for (const id of ["signin","create"]) el(id).onsubmit = action(async () => {

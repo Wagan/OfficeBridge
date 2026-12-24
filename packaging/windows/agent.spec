@@ -13,6 +13,7 @@ import sys
 import urllib.request
 
 from PyInstaller.utils.win32 import versioninfo as vi
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_data_files
 
 root = Path(SPECPATH).parents[1]
 metadata = root / "packaging/release/components.json"
@@ -38,8 +39,10 @@ info = vi.VSVersionInfo(
         vi.VarFileInfo([vi.VarStruct("Translation", [1033, 1200])])])
 
 a = Analysis([str(root / "agent/desktop.py")], pathex=[str(root)],
-             datas=[(str(metadata), "packaging/release"), (str(root / "locales/*.json"), "locales")],
-             hiddenimports=["anyio._backends._asyncio"], excludes=["pytest", "playwright"])
+             datas=[(str(metadata), "packaging/release"), (str(root / "locales/*.json"), "locales")]
+             + collect_data_files("pypdfium2") + collect_data_files("pypdfium2_raw"),
+             binaries=collect_dynamic_libs("pypdfium2_raw"),
+             hiddenimports=["anyio._backends._asyncio"], excludes=["pytest", "playwright", "adodbapi"])
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=name, console=False,
           version=info, upx=False, strip=False)
@@ -73,9 +76,10 @@ lines = ["OfficeBridge Agent " + version, strings["Comments"], "Apache License 2
          "CPython 3.12.10 and Microsoft runtime notices, Tcl/Tk 8.6.15, OpenSSL 3.0.16, zlib 1.3.1.",
          "Installer built with Inno Setup 7.1.1. See licenses/InnoSetup.txt.", ""]
 for package in ("httpx", "httpcore", "anyio", "certifi", "h11", "idna", "typing_extensions",
-                "pyinstaller", "pyinstaller-hooks-contrib"):
+                "pyinstaller", "pyinstaller-hooks-contrib", "pypdfium2", "pywin32"):
     dist = distribution(package)
-    terms = [p for p in dist.files if p.name.lower().startswith(("license", "copying", "notice"))]
+    terms = [p for p in dist.files if "licenses" in p.parts or
+             p.name.lower().startswith(("license", "copying", "notice"))]
     if not terms:
         raise ValueError(package)
     for i, term in enumerate(terms):

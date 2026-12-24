@@ -210,7 +210,7 @@ def test_agent_and_browser_share_the_same_revision(drive, tmp_path):
     api.post("/api/rename", json={"id": key, "name": "final.docx"}).raise_for_status()
     assert dav.get("/dav/final.docx").content == b"from agent"
     assert api.get("/api/compatibility").json() == {
-        "server_version": "0.1.3", "api_min": 1, "api_max": 1, "schema_version": 2}
+        "server_version": "0.2.0", "api_min": 1, "api_max": 1, "schema_version": 2}
 
 
 def test_folder_locks_expiry_and_timestamp(drive):

@@ -3,3 +3,5 @@
 # Email: vagan@magnetoring.am
 # Date: 17.12.2026
 httpx==0.29.0
+pywin32==312; sys_platform == "win32"
+pypdfium2==5.16.0; sys_platform == "win32"

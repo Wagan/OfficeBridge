@@ -23,7 +23,7 @@ import time
 MIB = 1024**2
 HERE = Path(__file__).resolve().parent
 ENV = Path("/etc/officebridge/server.env")
-VERSION = "0.1.3"
+VERSION = "0.2.0"
 BUILD = "rc1"
 TAG = f"officebridge-server:{VERSION}-{BUILD}"
 OCI = "application/vnd.oci.image."
@@ -258,6 +258,15 @@ def verify_data(root, instance):
             require(re.fullmatch("[0-9a-f]{32}", key or ""), "Unsafe object key")
             obj = root / "objects" / key
             require(regular(obj) == size and digest(obj) == sha, "Object verification failed")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='print_meta'").fetchone():
+            require(db.execute("SELECT version FROM print_meta WHERE id=1").fetchone() == (1,),
+                    "Unsupported print schema")
+            for key, size, sha in db.execute("""SELECT blob,size,sha FROM print_jobs
+                    WHERE state IN ('queued','leased','dispatch')"""):
+                require(re.fullmatch("[0-9a-f]{32}", key or ""), "Unsafe print key")
+                obj = root / "print" / key
+                require(not obj.parent.is_symlink() and regular(obj) == size and digest(obj) == sha,
+                        "Print snapshot verification failed")
 
 
 def backup(data, settings, backups, instance):
@@ -271,6 +280,15 @@ def backup(data, settings, backups, instance):
         require(before == manifest(target) == manifest(source), "Backup changed during copy")
         index[name] = before
     verify_data(staging / "data", instance)
+    # A restored queue may describe jobs that were printed after this snapshot.
+    # Keep the original database byte-for-byte intact and mark only the copy.
+    snapshot = staging / "data"
+    with closing(sqlite3.connect((snapshot/"officebridge.db").as_uri()+"?mode=ro", uri=True)) as db:
+        if (db.execute("SELECT 1 FROM sqlite_master WHERE name='print_jobs'").fetchone()
+                and db.execute("SELECT 1 FROM print_jobs WHERE state IN ('queued','leased','dispatch')").fetchone()):
+            marker = snapshot / "print-restore"
+            marker.touch(exist_ok=True)
+            index["data"]["print-restore"] = digest(marker)
     (staging / "manifest.json").write_text(json.dumps(index, sort_keys=True), encoding="utf-8")
     final = backups / ("snapshot-" + staging.name.removeprefix(".incomplete-"))
     staging.rename(final)

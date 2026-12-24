@@ -50,3 +50,8 @@ h1,h2,button,header{overflow-wrap:anywhere}
 #policy input[type=number]{width:9em}
 #emptyTrash{color:#a12727}
 button:disabled{opacity:.55;cursor:default}
+.printGrid{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-bottom:12px}
+.printGrid div{flex-basis:100%;margin:0}
+.printGrid label{display:grid;gap:5px;font-size:14px}
+.printGrid input[type=number]{width:9em}
+.printGrid input,.printGrid select{max-width:min(100%,75vw)}
