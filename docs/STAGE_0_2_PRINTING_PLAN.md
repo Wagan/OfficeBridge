@@ -440,4 +440,20 @@ On 24 December 2026 the author accepted OfficeBridge 0.2.0 RC1 within the agreed
 
 ### Next step for v0.2.1
 
-Keep native IPPS disabled. Start with the outstanding Windows profile isolation check from [section 11](#11-strict-windows-11-ipps-follow-up). Confirm that saved print credentials cannot be reused by another profile and that revocation prevents further job operations. Retain the accepted strict TLS and PDF-only lab results within their tested scope. Reuse the published printers, queue and Agent execution path. Preserve Web PDF printing if native printing cannot meet the security or interoperability criteria.
+Target Server 0.2.1 RC1 with the existing Agent 0.2.0 RC1. Reuse published printers, the queue and the Agent execution path. Preserve API generation 1, SQLite schema 2 and Print Protocol 1 subject to compatibility verification. Retain the strict TLS and PDF-only findings from section 11. Keep native IPPS disabled by default and Web PDF printing available. The [OB51 result](#16-ob51-interactive-profile-check) moves final profile validation to acceptance.
+
+## 16. OB51 interactive profile check
+
+**24 December 2026. Partial result.** The author stopped the exercise because switching users was cumbersome and the second profile could not run the launcher. Cross-profile isolation remains unverified. This check is a v0.2.1 acceptance requirement and does not block Server implementation.
+
+The Windows 11 lab used one machine-wide Alpha queue with Microsoft IPP Class Driver, a loopback-only HTTPS sink and two synthetic print identities. All four strict IPP certificate checks were active. The sink discarded document content. No physical printer or production endpoint participated.
+
+| Observation | Result |
+| --- | --- |
+| First interactive profile | The queue credential was initially absent. After a Windows authentication challenge, the sink received job 1 as A. Credential Manager contained the queue entry before job 2. Windows reused it after a challenge and the sink received job 2 as A. Both jobs completed at the sink. |
+| Second interactive profile | A distinct ordinary Windows account reached its own desktop. Windows blocked the PowerShell script invoked by B.cmd under that profile's execution policy. The launcher stopped before credential inspection or submission. No job request reached the sink from B. |
+| Scope of evidence | Both received jobs included requesting-user-name. OB51 did not establish independent ownership with conflicting names, cross-owner access denial, or selective revocation with B still printing. The earlier protocol checks in section 10 and single-profile revocation observation in section 11 retain their original scope. |
+
+**Cleanup.** The listener stopped. The temporary session, account, profile, queue, port, stored credential, temporary secrets and certificate trust were removed. The original IPP policy state, seven queues, fifteen ports and default printer were restored. PowerShell execution policy was unchanged. The reusable lab remains outside the repository.
+
+**Acceptance gate.** Use two genuine interactive Windows profiles and standard print dialogs on the same queue, without requiring user-run PowerShell scripts. Verify that B cannot reuse A's saved credential and can print with B's own credential. Confirm ownership from authenticated identity even with identical or misleading requesting-user-name values. Check job listing, status, document submission and cancellation across owners. Revoke A with credentials still cached and confirm that new A operations fail while B can still print. Keep general rollout conditional on these results.

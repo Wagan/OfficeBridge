@@ -116,9 +116,9 @@ Explore GitHub Sponsors and voluntary contributions to support development. Offe
 
 ## Stage 5.1. v0.2.1 — native IPPS, conditional
 
-Product IPPS remains disabled. First verify credential isolation across Windows profiles and revocation, retaining the accepted strict TLS and PDF-only lab evidence. Require separate revocable print credentials linked to active OfficeBridge accounts, reliable Windows profile isolation, verified TLS, path selection and measured format support. Map IPPS operations into the Stage 5 queue. Record any IT setup required. Preserve Web printing if prerequisites fail.
+Product IPPS remains disabled. Target Server 0.2.1 RC1 with Agent 0.2.0 RC1 unchanged. Retain the strict TLS and PDF-only lab evidence. The [OB51 profile check](STAGE_0_2_PRINTING_PLAN.md#16-ob51-interactive-profile-check) confirmed credential reuse within profile A. Execution policy blocked the launcher in profile B before submission. Final isolation and selective revocation checks move to v0.2.1 acceptance. Require separate revocable print credentials linked to active OfficeBridge accounts, reliable Windows profile isolation, verified TLS, path selection and measured format support. Map IPPS operations into the Stage 5 queue. Record any IT setup required. Preserve Web printing if prerequisites fail.
 
-**Acceptance.** Use standard application print dialogs without manual conversion or an additional remote client. Verify both destinations, identity isolation, settings, statuses and reconnect behavior.
+**Acceptance.** Use standard application print dialogs without manual conversion or an additional remote client. Verify both destinations, settings, statuses and reconnect behavior. On one shared queue, prove independent authentication from two interactive profiles, cross-owner access denial and continued printing by B after revoking A. Require these results before general rollout.
 
 ## Stage 6. v0.3 — operational improvements
 
