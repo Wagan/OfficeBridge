@@ -1,6 +1,6 @@
 # OfficeBridge Server 0.2.1 RC1 · Ubuntu 24.04 LTS amd64
 
-Source candidate. Use these instructions only after publication and authorization. For an upgrade, select `r` and confirm only `server-v0.2.1-rc1` with `y`. Keep Windows Agent 0.2.0 RC1.
+Pre-release for controlled evaluation. Use an approved maintenance window. For an upgrade, select `r` and confirm only `server-v0.2.1-rc1` with `y`. Keep Windows Agent 0.2.0 RC1.
 
 **Existing 0.1.2, 0.1.3 or 0.2.0 installation.** Go directly to [Manual signed upgrades](#manual-signed-upgrades-from-012). Use the current signed manager. Preserve the existing configuration and data. Skip fresh installation, initialization and manual link creation.
 

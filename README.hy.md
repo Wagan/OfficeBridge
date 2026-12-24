@@ -16,7 +16,7 @@ Windows-ի մեկ գործակալը և դիտարկիչի մի քանի օգտ�
 
 Server և Windows Agent 0.2.0 RC1 տարբերակներում դիտարկիչից PDF-ի հեռավար տպումը հաջողությամբ անցել է [փորձնական շահագործման փուլը](docs/STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance)։ IPPS-ն անջատված է։
 
-Ստորագրված նախնական թողարկումներ · [Server 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.0-rc1) · [Agent 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) · [Թարմացման կարգը](docs/STAGE_0_2_PRINTING_PLAN.md#pilot-upgrade-after-separate-authorization)
+Ստորագրված նախնական թողարկումներ · [Server 0.2.1 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.1-rc1) · [Agent 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) · [Թարմացման կարգը](docs/STAGE_0_2_PRINTING_PLAN.md#upgrade-from-server-020-rc1)
 
 ## Author
 
@@ -86,7 +86,7 @@ Windows մուտք գործելիս գործակալի իրական ինքնաշ
 
 Օգտատերը տեսնում է իր առաջադրանքները։ Ադմինիստրատորը տեսնում է ամբողջ հերթը և կարգավորում տպման սահմանաչափերը։ [Տեղային փորձարկումներով](docs/STAGE_0_2_PRINTING_PLAN.md#local-rc1-acceptance) Kyocera ECOSYS M8124cidn տպիչով հաստատվել են գունավոր միակողմանի տպումը 600 dpi կետայնությամբ և սև ու սպիտակ երկկողմանի տպումը։ Փորձնական շահագործման ընթացքում Canon LBP621C տպիչով նույնպես հաջողությամբ տպվել է PDF փաստաթուղթ։
 
-### Տպում Windows-ից · Server 0.2.1 RC1-ի ելակետային կոդ
+### Տպում Windows-ից · Server 0.2.1 RC1
 
 IPPS-ը լռելյայն անջատված է։ Windows-ի պրոֆիլների մեկուսացումը դեռ հաստատված չէ։ Փորձնական ստուգման համար համոզվեք, որ Windows-ում միացված է IPP վկայագրերի խիստ ստուգումը, և օգտագործեք առանձին պրոֆիլ։ Ադմինիստրատորը միացնում է IPPS-ը կարգավորումներում։ **Տպիչներ → Տպում Windows-ից (IPPS)** բաժնում ստեղծեք տպման առանձին գաղտնաբառ և պատճենեք տպիչի հասցեն։ Հետևեք Microsoft IPP Class Driver-ի [միացման հրահանգներին](packaging/server/README.md#native-windows-printing-over-ipps)։ Տեղադրման համար կարող են պահանջվել ադմինիստրատորի իրավունքներ։ Տպեք հավելվածի ստանդարտ պատուհանից։ Սերվերն ընդունում է միայն PDF և օգտագործում է գործող Agent 0.2.0 RC1-ը։ Կրկնակի տպումը հաստատելուց առաջ ստուգեք հնարավոր կրկնօրինակները տպման հերթում։
 

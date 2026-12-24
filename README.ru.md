@@ -16,7 +16,7 @@ OfficeBridge — международный проект компании Magnet
 
 Server и Windows Agent 0.2.0 RC1 прошли [пилотную приёмку](docs/STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance) удалённой печати PDF через браузер. Нативный IPPS отключён.
 
-Подписанные предварительные версии · [Server 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.0-rc1) · [Agent 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) · [Порядок обновления](docs/STAGE_0_2_PRINTING_PLAN.md#pilot-upgrade-after-separate-authorization)
+Подписанные предварительные версии · [Server 0.2.1 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.1-rc1) · [Agent 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) · [Порядок обновления](docs/STAGE_0_2_PRINTING_PLAN.md#upgrade-from-server-020-rc1)
 
 ## Author
 
@@ -86,7 +86,7 @@ Server и Windows Agent 0.2.0 RC1 прошли [пилотную приёмку]
 
 Пользователь видит свои задания, администратор — всю очередь и лимиты печати в настройках. При [локальной приёмке](docs/STAGE_0_2_PRINTING_PLAN.md#local-rc1-acceptance) на Kyocera ECOSYS M8124cidn подтверждены цветная односторонняя печать при 600 dpi и чёрно-белая двусторонняя печать. В ходе пилотной эксплуатации Canon LBP621C также успешно распечатал PDF.
 
-### Нативная печать Windows · исходники Server 0.2.1 RC1
+### Нативная печать Windows · Server 0.2.1 RC1
 
 IPPS по умолчанию выключен. Изоляция профилей Windows пока не подтверждена. Для контролируемой приёмки проверьте строгую проверку сертификатов IPP в Windows и используйте выделенный профиль. Администратор включает IPPS в настройках. В разделе **Принтеры → Печать из Windows (IPPS)** получите отдельный пароль печати и скопируйте адрес принтера. Подключите Microsoft IPP Class Driver по [инструкции](packaging/server/README.md#native-windows-printing-over-ipps). При установке могут потребоваться права администратора. Печатайте из стандартного диалога приложения. Шлюз принимает только PDF и использует действующий Agent 0.2.0 RC1. Проверяйте возможные дубликаты в заданиях печати перед подтверждением повторной печати.
 

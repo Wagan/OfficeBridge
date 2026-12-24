@@ -500,3 +500,18 @@ All four accepted jobs belonged to the temporary user and reached `submitted` in
 **Harness correction.** The original Playwright launcher silently dismissed the Web confirmation dialog. No revocation POST occurred on that click. An isolated browser test reproduced the missing request and verified both cancellation and confirmation. The reusable launcher now asks the operator explicitly. A temporary in-page confirmation allowed the live session to call the unchanged production revoke API without reinstalling queues or repeating successful tests. The temporary page change was removed.
 
 **Remaining scope.** Cross-profile Windows credential isolation and continued access for a different profile after individual revocation remain unverified. Keep IPPS disabled by default. This result covers the local single-profile scenario only. The production pilot, physical devices and published releases were unchanged.
+
+## 19. Signed Server 0.2.1 RC1 release
+
+[Server 0.2.1 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.1-rc1) was published as a GitHub pre-release from a clean export of `2a0f3d5736980e121f687a3700addad27a19f379`. The author confirmed that the local lab was stopped and Windows settings restored. Cleanup is complete. Acceptance remains limited to one Windows profile and virtual output.
+
+- `OfficeBridge-Server-0.2.1-rc1-linux-amd64.tar.gz` is 54,574,568 bytes.
+- SHA-256 `601fa6c43218d324d839420cf178187ff8f84b57194f58ca8d294a541afd83ae`
+- The package passed internal checksum and OCI image identity checks. The application layer matched the build inputs, including the IPPS gateway and codec, Web assets, English, Russian and Armenian resources and bundled dependencies.
+- All eight public assets matched the local files. The unchanged Server 0.2.0 RC1 updater discovered the release on the RC channel and verified the pinned certificate, RSA-3072 manifest signature, package size and SHA-256. Agent 0.2.0 RC1 remains unchanged. API generation 1, SQLite schema 2 and Print Protocol 1 are retained.
+
+### Upgrade from Server 0.2.0 RC1
+
+1. Obtain deployment approval. In the maintenance window, check free space, retain the previous signed bundle and image, drain print work, pause synchronization and block client writes. Leave the service running for identification.
+2. Run `sudo /opt/officebridge/current/manage.sh upgrade`. Select `r`. Confirm with `y` only for `server-v0.2.1-rc1` and the size above. The manager stops the service and verifies one offline backup. Stop on any failure and keep writes blocked for recovery.
+3. Before restoring access, verify the running version, database integrity, HTTPS, login, files, WebDAV, Agent connectivity and print queue. Leave IPPS disabled pending separate approval. Follow the [operator instructions](../packaging/server/README.md#native-windows-printing-over-ipps) for proxy configuration and strict Windows TLS validation. No VPS upgrade was performed as part of publication.

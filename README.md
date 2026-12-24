@@ -16,7 +16,7 @@ One Windows agent and multiple browser users can securely exchange files in both
 
 Server and Windows Agent 0.2.0 RC1 passed [pilot acceptance](docs/STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance) for remote PDF printing through the Web interface. Native IPPS remains disabled.
 
-Signed pre-releases · [Server 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.0-rc1) · [Agent 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) · [Upgrade procedure](docs/STAGE_0_2_PRINTING_PLAN.md#pilot-upgrade-after-separate-authorization)
+Signed pre-releases · [Server 0.2.1 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.1-rc1) · [Agent 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) · [Upgrade procedure](docs/STAGE_0_2_PRINTING_PLAN.md#upgrade-from-server-020-rc1)
 
 ## Author
 
@@ -86,7 +86,7 @@ In Web, open **Printers** to upload a PDF or **Print PDF** beside a shared file 
 
 Users see their own jobs. Administrators see the full queue and adjust print limits in Settings. [Local acceptance](docs/STAGE_0_2_PRINTING_PLAN.md#local-rc1-acceptance) confirmed color simplex at 600 dpi and monochrome duplex on Kyocera ECOSYS M8124cidn. The Canon LBP621C also printed successfully during the pilot.
 
-### Native Windows printing · Server 0.2.1 RC1 sources
+### Native Windows printing · Server 0.2.1 RC1
 
 IPPS is off by default. Windows profile isolation remains unverified. For controlled acceptance only, verify strict Windows IPP certificate validation and use a dedicated Windows profile. The administrator enables IPPS in Settings. Under **Printers → Windows printing (IPPS)** generate a separate print password and copy the published printer address. Follow the [Windows setup instructions](packaging/server/README.md#native-windows-printing-over-ipps) for the Microsoft IPP Class Driver. Setup may require an administrator. Print from the standard application dialog. The gateway accepts PDF only and uses the existing Agent 0.2.0 RC1. Review possible duplicates in Print jobs before authorizing another copy.
 
