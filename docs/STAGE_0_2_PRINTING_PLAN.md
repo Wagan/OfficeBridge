@@ -515,3 +515,11 @@ All four accepted jobs belonged to the temporary user and reached `submitted` in
 1. Obtain deployment approval. In the maintenance window, check free space, retain the previous signed bundle and image, drain print work, pause synchronization and block client writes. Leave the service running for identification.
 2. Run `sudo /opt/officebridge/current/manage.sh upgrade`. Select `r`. Confirm with `y` only for `server-v0.2.1-rc1` and the size above. The manager stops the service and verifies one offline backup. Stop on any failure and keep writes blocked for recovery.
 3. Before restoring access, verify the running version, database integrity, HTTPS, login, files, WebDAV, Agent connectivity and print queue. Leave IPPS disabled pending separate approval. Follow the [operator instructions](../packaging/server/README.md#native-windows-printing-over-ipps) for proxy configuration and strict Windows TLS validation. No VPS upgrade was performed as part of publication.
+
+## 20. Pilot Server upgrade
+
+On 24 December 2026 the signed manager upgraded the pilot Server from 0.2.0 RC1 to the exact 0.2.1 RC1 release in section 19. The signed source revision, archive length and SHA-256 matched the approved values. There were no active print jobs. The manager verified one offline data and configuration backup and retained the previous signed release for recovery.
+
+Before reopening, SQLite integrity and foreign keys passed. All file hashes matched. The file and trash index, users, sessions, settings including the Agent token, audit history, print configuration, two printer publications and both submitted job records matched the snapshot. Public HTTPS, administrator login, Files, a verified download and authenticated WebDAV PROPFIND passed after reopening.
+
+The existing Agent 0.2.0 RC1 resumed synchronization heartbeats and print worker polling without an update. The version comes from the deployment record. API generation 1, SQLite schema 2 and Print Protocol 1 remain in use. The Web PDF queue and both printers were available. No print job was submitted. IPPS remains disabled pending separate approval. This upgrade does not establish physical IPPS acceptance or Windows profile isolation.
