@@ -1,6 +1,6 @@
 # OfficeBridge Server 0.2.0 RC1 · Ubuntu 24.04 LTS amd64
 
-Source instructions for a future signed candidate. Confirm actual publication and the approved maintenance window before using them.
+[Signed Server pre-release](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.0-rc1). Use an approved maintenance window. Select `r` and confirm only `server-v0.2.0-rc1` with `y`. Upgrade the Windows Agent after verifying the Server.
 
 **Existing 0.1.2 or 0.1.3 installation.** Go directly to [Manual signed upgrades](#manual-signed-upgrades-from-012). Use the current signed manager. Preserve the existing configuration and data. Skip fresh installation, initialization and manual link creation.
 

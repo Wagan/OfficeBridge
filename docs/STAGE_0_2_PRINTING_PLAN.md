@@ -397,7 +397,7 @@ On 24 December 2026 the author accepted OfficeBridge Server and Windows Agent 0.
 | Ticket selection, queue, status, cancellation and administrator visibility | Passed |
 | Kyocera ECOSYS M8124cidn, color, simplex, 600 dpi | Physical output confirmed |
 | Kyocera ECOSYS M8124cidn, monochrome duplex from the shared folder | Physical output confirmed |
-| Canon LBP621C | Windows queue handoff confirmed. Paper output remains unverified because of a printer issue. The author deferred further device diagnostics. |
+| Canon LBP621C | Windows queue handoff passed locally. The author subsequently confirmed physical output during the [pilot](#15-pilot-acceptance). |
 
 **Unattended operation.** The disposable launcher alone wraps the spool call with a per-job confirmation dialog. It is outside the repository and both package inputs. In the product the office operator selects and confirms the published devices once. Each active user can submit to a published printer. With Agent running, its print worker checks the local binding, content and ticket, records intent, obtains a server permit for the attempt and proceeds directly to StartDoc. No office-side approval is needed per job. The permit is an authorization check. It remains mandatory. A submitted status records a Windows handoff and cannot guarantee paper delivery.
 
@@ -436,7 +436,7 @@ On 24 December 2026 the author accepted OfficeBridge 0.2.0 RC1 within the agreed
 - **Server.** The signed upgrade from 0.1.3 RC1 to 0.2.0 RC1 completed with client access temporarily blocked and one verified offline backup. SQLite integrity and foreign key checks passed. Users, sessions, settings, file records including trash, and audit history matched the snapshot. API generation 1 and schema 2 were retained with additive Print Schema 1. No rollback was needed.
 - **Service continuity.** After access reopened, HTTPS login, WebDAV directory listing and a file download with SHA-256 verification succeeded. The existing 0.1.2 RC1 Agent reconnected before its own upgrade.
 - **Windows Agent.** The author upgraded the installed office Agent from 0.1.2 RC1 to 0.2.0 RC1 through its built-in update interface. The author confirmed that settings, data, tokens, file synchronization and WebDAV were preserved.
-- **Physical output.** The author submitted a PDF through the Web interface from the remote Windows PC over the Internet and confirmed paper output on the office Kyocera ECOSYS M8124cidn. For Canon LBP621C, only submission to the Windows spooler was confirmed during local acceptance. Physical output verification remains deferred.
+- **Physical output.** The author submitted a PDF through the Web interface from the remote Windows PC over the Internet and confirmed paper output on the office Kyocera ECOSYS M8124cidn. The author traced the initial Canon LBP621C failure to a disconnected network cable. After the author reconnected the cable, the printer produced the expected paper output. Both office printers passed physical printing in the pilot.
 
 ### Next step for v0.2.1
 

@@ -14,7 +14,9 @@ One Windows agent and multiple browser users can securely exchange files in both
 
 **Release status**
 
-The author accepted Web PDF printing in Server and Windows Agent 0.2.0 RC1 for local use. Signed packages are pending. Native IPPS remains disabled.
+Server and Windows Agent 0.2.0 RC1 passed [pilot acceptance](docs/STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance) for remote PDF printing through the Web interface. Native IPPS remains disabled.
+
+Signed pre-releases · [Server 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.0-rc1) · [Agent 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) · [Upgrade procedure](docs/STAGE_0_2_PRINTING_PLAN.md#pilot-upgrade-after-separate-authorization)
 
 ## Author
 
@@ -82,7 +84,7 @@ Update Server first, then the Windows Agent. For source runs use the matching re
 
 In Web, open **Printers** to upload a PDF or **Print PDF** beside a shared file to submit a private snapshot. Check supported settings and follow **Print jobs**. Cancellation after dispatch is best effort. A Windows handoff does not confirm paper output. Check unknown outcomes at the device before another submission. See the [printing plan](docs/STAGE_0_2_PRINTING_PLAN.md) for security and release gates.
 
-Users see their own jobs. Administrators see the full queue and adjust print limits in Settings. [Local acceptance](docs/STAGE_0_2_PRINTING_PLAN.md#local-rc1-acceptance) confirmed color simplex at 600 dpi and monochrome duplex on Kyocera ECOSYS M8124cidn. For Canon LBP621C only Windows queue handoff was confirmed.
+Users see their own jobs. Administrators see the full queue and adjust print limits in Settings. [Local acceptance](docs/STAGE_0_2_PRINTING_PLAN.md#local-rc1-acceptance) confirmed color simplex at 600 dpi and monochrome duplex on Kyocera ECOSYS M8124cidn. The Canon LBP621C also printed successfully during the pilot.
 
 ### Windows network drive (Server 0.1.3 development sources)
 

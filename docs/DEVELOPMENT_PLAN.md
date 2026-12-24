@@ -108,11 +108,11 @@ Explore GitHub Sponsors and voluntary contributions to support development. Offe
 2. Keep one Agent with independent print and sync workers. Publish selected queues and capabilities. Build a single format-independent queue with immutable inputs, integrity checks, a durable execution journal and explicit uncertain outcomes.
 3. Accept new uploads and version-pinned PDFs from Files. Apply the [administrator limits](SPECIFICATION.md#32-v02--shared-printing-subsystem-and-web-pdf-stage-5), validate the ticket and bound PDF rendering with standard Windows controls. All active users can print on published printers. Users see their own jobs and administrators see the whole queue.
 
-**Device coverage.** Kyocera ECOSYS M8124cidn produced color simplex output at 600 dpi and monochrome duplex output from a shared PDF. Canon LBP621C reached the Windows queue. The author deferred physical output verification on that device.
+**Device coverage.** Kyocera ECOSYS M8124cidn produced color simplex output at 600 dpi and monochrome duplex output from a shared PDF. Canon LBP621C printed successfully after the author reconnected its network cable.
 
 **Published on 24 December 2026.** [Server and Agent 0.2.0 RC1](STAGE_0_2_PRINTING_PLAN.md#14-signed-pre-releases-and-upgrade-procedure) are signed pre-releases from `b6a0931`. The packaged decoder and driver subprocess checks, license review, public downloads, manifest verification and RC discovery passed.
 
-**Pilot accepted on 24 December 2026.** The signed Server upgrade from 0.1.3 RC1 and the office Agent upgrade from 0.1.2 RC1 through its own interface both succeeded. Settings, data, tokens, synchronization and WebDAV were preserved. The author confirmed physical PDF output on the office Kyocera over the Internet. Canon physical output remains unverified. See the [pilot record](STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance).
+**Pilot accepted on 24 December 2026.** The signed Server upgrade from 0.1.3 RC1 and the office Agent upgrade from 0.1.2 RC1 through its own interface both succeeded. Settings, data, tokens, synchronization and WebDAV were preserved. The author confirmed physical PDF output on both office printers, including a remote job sent to the Kyocera over the Internet. See the [pilot record](STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance).
 
 ## Stage 5.1. v0.2.1 — native IPPS, conditional
 
