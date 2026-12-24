@@ -14,7 +14,9 @@ One Windows agent and multiple browser users can securely exchange files in both
 
 **Release status**
 
-Server and Windows Agent 0.2.0 RC1 passed [pilot acceptance](docs/STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance) for remote PDF printing through the Web interface. Native IPPS remains disabled.
+Server and Windows Agent 0.2.0 RC1 passed [pilot acceptance](docs/STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance) for remote PDF printing through the Web interface.
+
+Server 0.2.1 RC1 and Agent 0.2.0 RC1 passed the [single-user IPPS pilot](docs/STAGE_0_2_PRINTING_PLAN.md#21-physical-ipps-pilot-acceptance) with physical output from Word and Excel. Windows cross-profile credential isolation remains unverified.
 
 Signed pre-releases · [Server 0.2.1 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.1-rc1) · [Agent 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) · [Upgrade procedure](docs/STAGE_0_2_PRINTING_PLAN.md#upgrade-from-server-020-rc1)
 
@@ -44,7 +46,7 @@ Stages 1, 1.1, 2, 2.1 and 3 have been accepted. Stage 3.1 is in progress.
 | v0.1 | 3.1 | Packaging, installation, updates and rollback |
 | v0.1 | 4 | VPS deployment and practical trials |
 | v0.2 | 5 | Remote PDF printing from a browser through the existing server and Windows agent |
-| v0.2.1 | 5.1 | Native IPPS after security qualification |
+| v0.2.1 | 5.1 | Native IPPS · single-user pilot accepted |
 | v0.3 | 6 | Extensions based on pilot feedback |
 | v1.0 | 7 | Stable release |
 

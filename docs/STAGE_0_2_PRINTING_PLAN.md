@@ -7,7 +7,7 @@ Email: vagan@magnetoring.am
 Date: 24.12.2026
 ```
 
-**[Pilot accepted](#15-pilot-acceptance)**. Server and Windows Agent 0.2.0 RC1 are running in the office pilot. Native IPPS remains disabled in that pilot. See [Server 0.2.1 RC1 sources](#17-server-021-rc1-implementation).
+**[Physical IPPS pilot accepted](#21-physical-ipps-pilot-acceptance)** with Server 0.2.1 RC1 and Agent 0.2.0 RC1 in a controlled single-user environment. The earlier [Web PDF pilot](#15-pilot-acceptance) covered both office printers.
 
 **Architecture agreed on 24 December 2026.** Keep one Agent with independent print and file workers, a format-independent Web/IPPS queue and a shared execution path. Provide both PDF sources in v0.2. Native IPPS is conditional in v0.2.1. See [the strict TLS follow-up](#11-strict-windows-11-ipps-follow-up) and [local v0.2 implementation](#12-local-v02-implementation-and-operator-contract) for the current decision.
 
@@ -522,4 +522,17 @@ On 24 December 2026 the signed manager upgraded the pilot Server from 0.2.0 RC1 
 
 Before reopening, SQLite integrity and foreign keys passed. All file hashes matched. The file and trash index, users, sessions, settings including the Agent token, audit history, print configuration, two printer publications and both submitted job records matched the snapshot. Public HTTPS, administrator login, Files, a verified download and authenticated WebDAV PROPFIND passed after reopening.
 
-The existing Agent 0.2.0 RC1 resumed synchronization heartbeats and print worker polling without an update. The version comes from the deployment record. API generation 1, SQLite schema 2 and Print Protocol 1 remain in use. The Web PDF queue and both printers were available. No print job was submitted. IPPS remains disabled pending separate approval. This upgrade does not establish physical IPPS acceptance or Windows profile isolation.
+The existing Agent 0.2.0 RC1 resumed synchronization heartbeats and print worker polling without an update. The version comes from the deployment record. API generation 1, SQLite schema 2 and Print Protocol 1 remain in use. The Web PDF queue and both printers were available. No print job was submitted. IPPS remained disabled during the upgrade. The author subsequently enabled it for the physical pilot described below.
+
+## 21. Physical IPPS pilot acceptance
+
+The author accepted Stage 5.1 in a controlled single-user environment. The remote Windows PC was on a different network from the office printers. The author enabled all four IPP TLS certificate checks on the client, enabled IPPS in the Server administration interface and obtained personal print credentials. Windows connected both printers through `Add-Printer -IppURL`. No additional client software, restart or user switch was required.
+
+| Application | Office printer | Physical output confirmed by the author |
+| --- | --- | --- |
+| Microsoft Word | Kyocera ECOSYS M8124cidn | Printed successfully |
+| Microsoft Excel | Canon LBP621C | Printed successfully on A4 in landscape orientation |
+
+The pilot runs Server 0.2.1 RC1 and Agent 0.2.0 RC1 with API generation 1, SQLite Schema 2, Print Schema 1 and Print Protocol 1. Both components remain pre-releases. IPPS is enabled for this pilot and remains off by default.
+
+Both original functional goals are met in the pilot. Users can access shared files through a mapped WebDAV drive and print directly from Windows applications over IPPS. The physical results apply to one Windows profile. Isolation of saved credentials across Windows profiles and continued access for a second profile after revocation remain unverified.

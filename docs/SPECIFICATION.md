@@ -29,7 +29,7 @@ All communication between components uses HTTPS. The agent initiates connections
 
 In v0.1, one Windows agent synchronizes one shared folder for a small office with the server. Multiple users access it through a browser. The architecture must allow additional office computers and printers in later versions.
 
-Windows clients can map the existing folder through opt-in HTTPS WebDAV. Direct printing through the standard Windows print dialog is the second native integration, subject to the Stage 5.1 feasibility gate. Both use the existing server. A single office Agent runs file synchronization and printing independently.
+Windows clients can map the existing folder through opt-in HTTPS WebDAV. With IPPS enabled, users can print directly from the standard Windows print dialog. Both use the existing server. A single office Agent runs file synchronization and printing independently.
 
 ### 3. Functional requirements
 
@@ -58,14 +58,14 @@ Windows clients can map the existing folder through opt-in HTTPS WebDAV. Direct 
 - Publish only locally selected office queues and their supported settings. Bind each publication to a persistent Agent identifier independent of its revocable credential. Do not accept client-supplied device addresses or commands.
 - All active users can submit to any published printer. Users see only their own jobs. Administrators see the entire queue and configure limits. No individual printer grants are required.
 - Accept both a new PDF upload and an existing PDF selected in Files. Bind the submission to the authorized version at send time. Subsequent replacement, rename, recycling or deletion cannot change the queued document. Reject a stale selection explicitly.
-- Use one format-independent queue for Web and future IPPS requests. Seal the content digest, length, format, owner, destination and ticket. Verify integrity before dispatch. Report progress, failures and uncertain outcomes. Never automatically repeat a potentially submitted job after reconnect or restart.
+- Use one format-independent queue for Web and IPPS requests. Seal the content digest, length, format, owner, destination and ticket. Verify integrity before dispatch. Report progress, failures and uncertain outcomes. Never automatically repeat a potentially submitted job after reconnect or restart.
 - Offer supported media, orientation, copies, color or monochrome, duplex and 300 or 600 dpi only where driver capabilities and resource measurements permit. Bound PDF execution with standard process isolation and resource controls.
 - Initial administrator-adjustable limits are 128 MiB per PDF, 500 pages, 99 copies, 1,000 impressions, 50 waiting jobs, a separate 1 GiB print quota, 24 hours waiting time and 30 days of history. Apply all limits together. One printed side counts as one impression per copy.
 - Retain API generation 1 and extend schema 2 with independently versioned print schema 1 only after proving backward compatibility and safe upgrade and rollback. If this fails, obtain approval for a migration path before release.
 
 #### 3.3. v0.2.1 — native Windows printing, Stage 5.1
 
-After confirming feasibility, expose the same published queues over authenticated IPPS on HTTPS port 443. Target standard Windows Print dialogs without a browser, manual PDF conversion, VPN or extra remote client software. Require verified server identity, authenticated users, supported document formats and reliable queue selection. Document any necessary administrative provisioning. Keep Web PDF available if the native path is blocked.
+Expose the same published queues over authenticated IPPS on HTTPS port 443. Target standard Windows Print dialogs without a browser, manual PDF conversion, VPN or extra remote client software. Require verified server identity, authenticated users, supported document formats and reliable queue selection. Document any necessary administrative provisioning. Keep Web PDF available if the native path is blocked.
 
 #### 3.4. v0.3 — operational improvements, Stage 6
 
@@ -115,7 +115,7 @@ The initial interface delivered through Stage 2 is in Russian. The architecture 
 | Web interface | HTML / CSS / JavaScript |
 | Windows agent | Python |
 | Print subsystem | Windows Print Spooler / pywin32 |
-| Communication | REST API and WebDAV over HTTPS, conditional IPPS for Stage 5.1 |
+| Communication | REST API and WebDAV over HTTPS, opt-in IPPS on port 443 |
 | Deployment | Docker Compose / Nginx |
 | Version control | Git / GitHub |
 | Development and testing | Codex / pytest |
@@ -182,7 +182,7 @@ The [development plan](DEVELOPMENT_PLAN.md) retains the four original main stage
 | 3.1 | v0.1 | Builds, installation and updates |
 | 4 | v0.1 | Deployment on the VPS and practical trials |
 | 5 | v0.2 | Shared print queue, Agent execution and both Web PDF sources |
-| 5.1 | v0.2.1 | Native Windows printing through IPPS after feasibility confirmation |
+| 5.1 | v0.2.1 | Native Windows printing through IPPS, single-user pilot accepted |
 | 6 | v0.3 | Improvements selected from operational evidence |
 | 7 | v1.0 | Stable full release |
 
@@ -203,6 +203,8 @@ The author, architect and Codex follow the workflow and authorship standard in [
 **v0.2, Stage 5.** Print both a new upload and a selected shared PDF on published office printers. Confirm snapshot integrity after changing the source, limits, visibility, job status, independent sync and recovery without automatic duplicate output.
 
 **v0.2.1, Stage 5.1.** Demonstrate secure native printing from Windows applications with both queues, accurate settings, per-user identity and supported formats. Record required privileges and client policies.
+
+**Stage 5.1 complete for the controlled single-user pilot.** The [physical pilot](STAGE_0_2_PRINTING_PLAN.md#21-physical-ipps-pilot-acceptance) confirmed Word and Excel output on two office printers with strict IPP TLS validation. The pilot met both original goals by providing remote file access via WebDAV and native printing via IPPS. Windows cross-profile credential isolation remains unverified.
 
 **v0.3, Stage 6.** Verify the separately approved improvements against real usage cases.
 

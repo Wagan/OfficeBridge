@@ -14,7 +14,9 @@ OfficeBridge — международный проект компании Magnet
 
 **Статус версии**
 
-Server и Windows Agent 0.2.0 RC1 прошли [пилотную приёмку](docs/STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance) удалённой печати PDF через браузер. Нативный IPPS отключён.
+Server и Windows Agent 0.2.0 RC1 прошли [пилотную приёмку](docs/STAGE_0_2_PRINTING_PLAN.md#15-pilot-acceptance) удалённой печати PDF через браузер.
+
+Server 0.2.1 RC1 и Agent 0.2.0 RC1 прошли [пилотную приёмку IPPS для одного пользователя](docs/STAGE_0_2_PRINTING_PLAN.md#21-physical-ipps-pilot-acceptance). Подтверждена физическая печать из Word и Excel. Изоляция реквизитов между профилями Windows не проверена.
 
 Подписанные предварительные версии · [Server 0.2.1 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.2.1-rc1) · [Agent 0.2.0 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.2.0-rc1) · [Порядок обновления](docs/STAGE_0_2_PRINTING_PLAN.md#upgrade-from-server-020-rc1)
 
@@ -44,7 +46,7 @@ Server и Windows Agent 0.2.0 RC1 прошли [пилотную приёмку]
 | v0.1 | 3.1 | Сборка, установка, обновления и откат |
 | v0.1 | 4 | Развёртывание на VPS и практические испытания |
 | v0.2 | 5 | Удалённая печать PDF из браузера через существующий сервер и Windows-агент |
-| v0.2.1 | 5.1 | Нативный IPPS после проверки безопасности |
+| v0.2.1 | 5.1 | Нативная печать по IPPS · однопользовательский пилот принят |
 | v0.3 | 6 | Расширения по итогам эксплуатации |
 | v1.0 | 7 | Стабильная версия |
 
