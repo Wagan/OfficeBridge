@@ -23,7 +23,7 @@ import time
 MIB = 1024**2
 HERE = Path(__file__).resolve().parent
 ENV = Path("/etc/officebridge/server.env")
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 BUILD = "rc1"
 TAG = f"officebridge-server:{VERSION}-{BUILD}"
 OCI = "application/vnd.oci.image."
@@ -262,7 +262,7 @@ def verify_data(root, instance):
             require(db.execute("SELECT version FROM print_meta WHERE id=1").fetchone() == (1,),
                     "Unsupported print schema")
             for key, size, sha in db.execute("""SELECT blob,size,sha FROM print_jobs
-                    WHERE state IN ('queued','leased','dispatch')"""):
+                    WHERE state IN ('held','queued','leased','dispatch')"""):
                 require(re.fullmatch("[0-9a-f]{32}", key or ""), "Unsafe print key")
                 obj = root / "print" / key
                 require(not obj.parent.is_symlink() and regular(obj) == size and digest(obj) == sha,
@@ -284,8 +284,10 @@ def backup(data, settings, backups, instance):
     # Keep the original database byte-for-byte intact and mark only the copy.
     snapshot = staging / "data"
     with closing(sqlite3.connect((snapshot/"officebridge.db").as_uri()+"?mode=ro", uri=True)) as db:
-        if (db.execute("SELECT 1 FROM sqlite_master WHERE name='print_jobs'").fetchone()
-                and db.execute("SELECT 1 FROM print_jobs WHERE state IN ('queued','leased','dispatch')").fetchone()):
+        native = (db.execute("SELECT 1 FROM sqlite_master WHERE name='ipp_site'").fetchone()
+                  and db.execute("SELECT 1 FROM ipp_site").fetchone())
+        if native or (db.execute("SELECT 1 FROM sqlite_master WHERE name='print_jobs'").fetchone()
+                      and db.execute("SELECT 1 FROM print_jobs WHERE state IN ('held','queued','leased','dispatch')").fetchone()):
             marker = snapshot / "print-restore"
             marker.touch(exist_ok=True)
             index["data"]["print-restore"] = digest(marker)

@@ -51,6 +51,10 @@ h1,h2,button,header{overflow-wrap:anywhere}
 #emptyTrash{color:#a12727}
 button:disabled{opacity:.55;cursor:default}
 .printGrid{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin-bottom:12px}
+.nativePrint{border:1px solid #dfe6ee;border-radius:8px;padding:12px;margin:12px 0}
+.nativePrint summary{cursor:pointer;font-weight:600}
+.nativePrint code{overflow-wrap:anywhere;user-select:all}
+.nativePrint input{width:min(100%,36em);font-family:monospace}
 .printGrid div{flex-basis:100%;margin:0}
 .printGrid label{display:grid;gap:5px;font-size:14px}
 .printGrid input[type=number]{width:9em}

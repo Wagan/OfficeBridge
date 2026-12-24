@@ -78,7 +78,7 @@ def base_image(digest):
 def payload():
     files = {}
     for pattern in ("server/__init__.py", "server/__main__.py", "server/app.py", "server/objects.py",
-                    "server/exchange.py", "server/webdav.py", "server/printing.py", "server/store.py", "server/migrate.py", "web/app.js", "web/sha256.js",
+                    "server/exchange.py", "server/webdav.py", "server/printing.py", "server/ipp.py", "server/ipp_codec.py", "server/store.py", "server/migrate.py", "web/app.js", "web/sha256.js",
                     "web/index.html", "web/style.css", "locales/*.json",
                     "officebridge_i18n.py", "officebridge_updates.py", "packaging/release/components.json", "LICENSE"):
         paths = list(ROOT.glob(pattern))

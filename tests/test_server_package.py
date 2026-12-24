@@ -148,7 +148,7 @@ def test_compatibility_contract(tmp_path):
         for c in (lab.admin, regular, guest):
             response = c.get(path).raise_for_status()
             assert response.headers["cache-control"] == "no-store"
-            assert response.json() == {"server_version":"0.2.0", "api_min":1,
+            assert response.json() == {"server_version":"0.2.1", "api_min":1,
                                        "api_max":1, "schema_version":2}
         after = state(lab.admin)
         assert [before[k] for k in ("revision", "seen", "entries")] == [

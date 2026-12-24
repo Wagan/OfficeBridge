@@ -40,6 +40,8 @@ DDL = [
 
 
 def initialize(path):
+    from . import ipp
+
     restore = path.parent / "print-restore"
     with transaction(path) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='print_meta'").fetchone():
@@ -51,15 +53,16 @@ def initialize(path):
             return False
         if db.execute("PRAGMA foreign_key_check(print_jobs)").fetchone():
             return False
+        ipp.initialize(db, restore.exists())
         db.execute("UPDATE print_meta SET seen=NULL")
         if restore.exists():
             objects.regular(restore)
             for job in db.execute("""SELECT * FROM print_jobs
-                                 WHERE state IN ('queued','leased','dispatch')""").fetchall():
+                                 WHERE state IN ('held','queued','leased','dispatch')""").fetchall():
                 update(db, job, "unknown")
             db.execute("UPDATE print_jobs SET attempt=NULL,deadline=NULL WHERE state='unknown'")
             db.execute("UPDATE print_printers SET published=0")
-        for row in db.execute("SELECT * FROM print_jobs WHERE state IN ('queued','leased','dispatch')").fetchall():
+        for row in db.execute("SELECT * FROM print_jobs WHERE state IN ('held','queued','leased','dispatch')").fetchall():
             try:
                 with objects.open_object(path.parent/"print", row["blob"]) as stream:
                     intact = objects.verify(stream, row["size"],row["sha"])
@@ -113,7 +116,7 @@ def update(db, job, state, reason=None):
 
 def sweep(db, limits):
     now = int(time.time())
-    for job in db.execute("SELECT * FROM print_jobs WHERE state IN ('queued','leased','dispatch')").fetchall():
+    for job in db.execute("SELECT * FROM print_jobs WHERE state IN ('held','queued','leased','dispatch')").fetchall():
         if job["state"] == "dispatch":
             if job["deadline"] < now:
                 update(db, job, "unknown")
@@ -135,10 +138,16 @@ def revoke(db, owner=None):
     version = db.execute("SELECT version FROM print_meta").fetchone()
     if not version or version[0] != 1:
         return
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='ipp_keys'").fetchone():
+        if owner is None:
+            db.execute("DELETE FROM ipp_links WHERE pending=1")
+        else:
+            db.execute("DELETE FROM ipp_keys WHERE owner=?", (owner,))
+            db.execute("DELETE FROM ipp_links WHERE owner=? AND pending=1", (owner,))
     if owner is None:
         db.execute("UPDATE print_printers SET published=0")
         db.execute("UPDATE print_meta SET agent=NULL,seen=NULL")
-    for job in db.execute("SELECT * FROM print_jobs WHERE state IN ('queued','leased','dispatch')").fetchall():
+    for job in db.execute("SELECT * FROM print_jobs WHERE state IN ('held','queued','leased','dispatch')").fetchall():
         if owner is None or owner == job["owner"]:
             update(db, job, "unknown" if job["state"] == "dispatch" else "cancelled")
 
@@ -172,7 +181,7 @@ def publish(db, agent, printers):
                    SET name=excluded.name,caps=excluded.caps,published=1""", (key, agent, name, caps))
     for key in previous:
         log(db, "[system]", "audit.print", key)
-    for job in db.execute("""SELECT * FROM print_jobs WHERE state IN ('queued','leased') AND
+    for job in db.execute("""SELECT * FROM print_jobs WHERE state IN ('held','queued','leased') AND
                          printer IN (SELECT id FROM print_printers WHERE published=0)""").fetchall():
         update(db, job, "cancelled")
 
@@ -233,7 +242,46 @@ def worker(db, op, agent, data, limits):
     return {"granted": True}
 
 
+def reserve(db, root, reservations, limits, length, *, replacing=False, streaming=False):
+    count, used = db.execute("""SELECT count(*),coalesce(sum(size),0) FROM print_jobs
+                                WHERE state IN ('held','queued','leased')""").fetchone()
+    busy = db.execute("SELECT coalesce(sum(size),0) FROM print_jobs WHERE state='dispatch'").fetchone()[0]
+    pending = db.execute("SELECT count(*) FROM ipp_links WHERE pending=1").fetchone()[0]
+    reserved = sum(reservations.values())
+    available = min(limits["quota_mb"] * MIB - used - busy, shutil.disk_usage(root).free - 64 * MIB)
+    # A Create-Job slot is already counted until its Send-Document commits.
+    uploads = sum(not isinstance(key, int) for _, key in reservations)
+    if streaming:
+        length = min(length, available - reserved)
+        check(length > 0, "error.print_limit", 413)
+    check(len(reservations) < 4 and count + pending + uploads - replacing < limits["waiting"]
+          and reserved + length <= available, "error.print_limit", 413)
+    return length
+
+
+def enqueue(db, user, p, key, encoded, obj, *, jid=None, state="queued"):
+    jid = jid or secrets.token_hex(16)
+    obj.publish()
+    db.execute("""INSERT INTO print_jobs(id,owner,request_key,agent,printer,label,ticket,format,
+        sha,size,blob,created,state,changed,capabilities) VALUES(?,?,?,?,?,?,?,'application/pdf',
+        ?,?,?,unixepoch(),?,unixepoch(),?)""",
+        (jid,user["id"],key,p["agent"],p["id"],p["name"],encoded,obj.sha.hexdigest(),obj.size,
+         obj.key,state,p["caps"]))
+    log(db,user["login"],"audit.print",jid)
+    return jid
+
+
+def cancel(db, job, user):
+    if job["state"] == "dispatch":
+        db.execute("UPDATE print_jobs SET cancel=1 WHERE id=?", (job["id"],))
+        update(db, job, "unknown")
+    else:
+        update(db, job, "cancelled")
+    log(db, user["login"], "audit.print", job["id"])
+
+
 def mount(app, path, identity, body, receive_upload, total, idle):
+    from . import ipp
     root = objects.directory(path.parent / "print")
     ready = initialize(path) and os.getenv("OFFICEBRIDGE_TRIAL") != "1"
     reservations = {}
@@ -242,6 +290,7 @@ def mount(app, path, identity, body, receive_upload, total, idle):
         check(ready, "error.print_unavailable", 503)
         limits = limits_for(db)
         sweep(db, limits)
+        ipp.expire(db)
         return limits
 
     def cleanup():
@@ -250,12 +299,14 @@ def mount(app, path, identity, body, receive_upload, total, idle):
         with transaction(path) as db:
             prepare(db)
             keep = {r[0] for r in db.execute(
-                "SELECT blob FROM print_jobs WHERE state IN ('queued','leased','dispatch')")}
+                "SELECT blob FROM print_jobs WHERE state IN ('held','queued','leased','dispatch')")}
         for item in root.iterdir():
             if re.fullmatch(r"[a-f0-9]{32}(\.part)?", item.name) and item.name not in keep:
                 objects.discard(item)
 
     cleanup()
+    if ready:
+        ipp.mount(app, path, root, identity, prepare, reservations, total, idle, cleanup)
 
     @app.get("/api/print")
     async def status(request: Request):
@@ -265,12 +316,13 @@ def mount(app, path, identity, body, receive_upload, total, idle):
             printers = [dict(id=r["id"], name=r["name"], caps=json.loads(r["caps"]))
                         for r in db.execute("SELECT * FROM print_printers WHERE published=1 ORDER BY name")]
             jobs = [dict(r, ticket=json.loads(r["ticket"])) for r in db.execute("""
-                SELECT j.id,j.label,j.ticket,j.created,j.changed,j.state,j.reason,u.login FROM print_jobs j
+                SELECT j.id,j.label,j.ticket,j.created,j.changed,j.state,j.reason,u.login,
+                (SELECT number FROM ipp_links WHERE job=j.id) AS ipp FROM print_jobs j
                 JOIN users u ON u.id=j.owner WHERE j.owner=? OR ?
-                ORDER BY j.state IN ('queued','leased','dispatch') DESC, j.rowid DESC LIMIT 501""",
+                ORDER BY j.state IN ('held','queued','leased','dispatch') DESC, j.rowid DESC LIMIT 501""",
                 (user["id"], user["admin"]))]
             seen = db.execute("SELECT seen FROM print_meta").fetchone()[0]
-            return dict(printers=printers, jobs=jobs, limits=limits, maximum=MAXIMUM, protocol=1,
+            return dict(printers=printers, jobs=jobs, native=ipp.info(db, user), limits=limits, maximum=MAXIMUM, protocol=1,
                         seen=seen, stale=not seen or time.time()-seen>90)
 
     @app.post("/api/print/submit")
@@ -303,14 +355,8 @@ def mount(app, path, identity, body, receive_upload, total, idle):
                 check(row and row["sha"] == sha and not length, "error.changed", 409)
                 length = row["size"]
             bounded(length, limits["pdf_mb"]*MIB)
-            count, used = db.execute("""SELECT count(*),coalesce(sum(size),0) FROM print_jobs
-                                     WHERE state IN ('queued','leased')""").fetchone()
-            busy = db.execute("SELECT coalesce(sum(size),0) FROM print_jobs WHERE state='dispatch'").fetchone()[0]
             check((owner,key) not in reservations, "error.changed", 409)
-            check(len(reservations)<4 and count + len(reservations) < limits["waiting"] and
-                  used + busy + sum(reservations.values()) + length <= limits["quota_mb"]*MIB and
-                  shutil.disk_usage(root).free >= sum(reservations.values()) + length + 64*MIB,
-                  "error.print_limit", 413)
+            reserve(db, root, reservations, limits, length)
         reservations[owner,key] = length
         try:
             with objects.Pending(root) as obj:
@@ -338,13 +384,7 @@ def mount(app, path, identity, body, receive_upload, total, idle):
                         check(db.execute("""SELECT 1 FROM entries WHERE id=? AND trash IS NULL
                               AND object_key=? AND sha=?""", (source,row["object_key"],sha)).fetchone(),
                               "error.changed", 409)
-                    jid = secrets.token_hex(16)
-                    obj.publish()
-                    db.execute("""INSERT INTO print_jobs(id,owner,request_key,agent,printer,label,ticket,format,
-                        sha,size,blob,created,state,changed,capabilities) VALUES(?,?,?,?,?,?,?,'application/pdf',
-                        ?,?,?,unixepoch(),'queued',unixepoch(),?)""",
-                        (jid,owner,key,p["agent"],printer,p["name"],encoded,sha,length,obj.key,p["caps"]))
-                    log(db,user["login"],"audit.print",jid)
+                    jid = enqueue(db, user, p, key, encoded, obj)
             return {"id": jid}
         finally:
             reservations.pop((owner,key),None)
@@ -369,13 +409,8 @@ def mount(app, path, identity, body, receive_upload, total, idle):
                 else:
                     job = db.execute("SELECT * FROM print_jobs WHERE id=? AND (owner=? OR ?)",
                                      (identifier(data.get("id")), user["id"], user["admin"])).fetchone()
-                    check(job and job["state"] in ("queued","leased","dispatch"), "error.changed",409)
-                    if job["state"] == "dispatch":
-                        db.execute("UPDATE print_jobs SET cancel=1 WHERE id=?", (job["id"],))
-                        update(db,job,"unknown")
-                    else:
-                        update(db, job, "cancelled")
-                    log(db,user["login"],"audit.print",job["id"])
+                    check(job and job["state"] in ("held","queued","leased","dispatch"), "error.changed",409)
+                    cancel(db, job, user)
                 result = {}
             else:
                 check(request.headers.get("authorization"), "error.agent_only",403)

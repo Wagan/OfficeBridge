@@ -46,6 +46,7 @@ Read [README.md](README.md) and [docs/SPECIFICATION.md, revision 1.2](docs/SPECI
 - Use documented APIs and supported libraries. Justify every new dependency.
 - Preserve other contributors' changes and avoid destructive commands.
 - Only Codex performs project commits and pushes. The author may authorize both together in one task with an agreed English commit message. Perform only the operations explicitly authorized. Stage approval alone does not authorize either operation.
+- Do not perform tests that require signing out, switching Windows users, interrupting the author's active ChatGPT or Codex sessions, or otherwise disrupting the working desktop session. Prefer automated and isolated tests. If a disruptive test is indispensable, discuss alternatives and obtain explicit approval in advance.
 - Match testing to the risks of the change. Run relevant automated tests after implementation. Repeat a successful check only for a concrete reason, such as a change that could invalidate its result. Preserve all required safeguards for operational data.
 - Report commands, results, changed files and remaining limitations. Distinguish verified results from assumptions. Record noncritical findings without delaying development or release.
 - Save lengthy reports in files. Limit terminal output to a brief Russian summary of at most ten lines.

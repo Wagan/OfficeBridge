@@ -312,7 +312,56 @@ function printField(container, key, values, maximum) {
   label.append(control);
   container.append(label);
 }
-function printView({printers, jobs, limits, maximum, seen, stale}) {
+function nativePanel(list, native, printers) {
+  const panel = node("details", "", "nativePrint");
+  panel.append(node("summary", t("ipp.title")));
+  if (!native.host) {
+    panel.append(node("p", t("ipp.off")));
+  } else {
+    panel.append(node("p", t("ipp.help")));
+    const actions = node("div", "", "printGrid"), result = node("div");
+    function controls(login) {
+      actions.replaceChildren();
+      if (login) actions.append(node("code", login));
+      const issue = button(t(login ? "ipp.replace" : "ipp.issue"), async () => {
+        if (login && !confirm(t("ipp.confirm"))) return;
+        issue.disabled = true;
+        try {
+          const key = await api("native/issue", {});
+          if (!panel.isConnected) return;
+          controls(key.login);
+          const password = node("input");
+          password.readOnly = true;
+          password.autocomplete = "off";
+          password.setAttribute("aria-label", t("web.password"));
+          password.value = key.password;
+          result.replaceChildren(node("p", t("ipp.once")), password);
+          password.select();
+          setTimeout(() => { password.value = ""; password.remove(); }, 60000);
+        } finally { issue.disabled = false; }
+      });
+      actions.append(issue);
+      if (login) actions.append(button(t("web.revoke"), async () => {
+        if (!confirm(t("ipp.confirm"))) return;
+        await api("native/revoke", {});
+        result.replaceChildren();
+        controls(null);
+      }));
+    }
+    controls(native.login);
+    panel.append(actions, result);
+    for (const p of printers) {
+      const row = node("div", "", "item");
+      const address = "ipps://" + native.host + ":443/ipp/printers/" + p.id;
+      row.append(node("strong", p.name), node("code", address),
+        button(t("ipp.copy"), () => navigator.clipboard.writeText(address)));
+      panel.append(row);
+    }
+  }
+  list.append(panel);
+}
+
+function printView({printers, jobs, limits, maximum, seen, stale, native}) {
   const list = el("list");
   if (tab === "settings") {
     const form = node("form", "", "printGrid");
@@ -323,6 +372,14 @@ function printView({printers, jobs, limits, maximum, seen, stale}) {
       notice(problem("agent.saved"));
     });
     el("printLimits").replaceChildren(node("h3",t("print.limits")),form);
+    if (native) {
+      el("printLimits").append(node("h3", t("ipp.title")), node("p", t("ipp.security")),
+        button(t(native.host ? "ipp.disable" : "ipp.enable"), async () => {
+          if (!confirm(t(native.host ? "ipp.stop" : "ipp.security"))) return;
+          await api("native/" + (native.host ? "disable" : "enable"), {});
+          render();
+        }));
+    }
     return;
   }
   list.replaceChildren(node("p",[stale && t("print.offline"),seen && t("print.seen",{date:date(seen)})]
@@ -331,12 +388,19 @@ function printView({printers, jobs, limits, maximum, seen, stale}) {
     if (!jobs.length) list.append(node("p",t("print.empty")));
     for (const job of jobs) {
       const row = node("div","","item"), x = job.ticket;
-      row.append(node("span",[date(job.created),job.login,job.label,job.id.slice(0,8),
+      row.append(node("span",[date(job.created),job.login,job.ipp ? "IPPS #" + job.ipp : "Web",job.label,job.id.slice(0,8),
         x.media.toUpperCase(),t("print."+x.orientation),t("print."+x.color),t("print."+x.sides),
         x.dpi+" dpi",t("print.copies")+" "+x.copies].join(" · ")),
         node("strong",t("print."+job.state)));
       if (job.reason) row.append(node("span",t("print."+job.reason)));
-      if (["queued","leased","dispatch"].includes(job.state)) row.append(button(t("print.cancel"),async () => {
+      if (job.state === "held" && job.login === state.login && native?.host) {
+        row.append(button(t("ipp.release"), async () => {
+          if (!confirm(t("ipp.repeat"))) return;
+          await api("native/release/" + job.id, {});
+          render();
+        }));
+      }
+      if (["held","queued","leased","dispatch"].includes(job.state)) row.append(button(t("print.cancel"),async () => {
         await api("print/cancel",{id:job.id});
         render();
       }));
@@ -344,6 +408,7 @@ function printView({printers, jobs, limits, maximum, seen, stale}) {
     }
     return;
   }
+  if (native) nativePanel(list, native, printers);
   if (!printers.length) return list.append(node("p",t("print.none")));
   const form = node("form","","printGrid"), picker = node("select",""), file = node("input","");
   const source = printSource, settings = node("div","","printGrid");

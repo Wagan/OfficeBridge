@@ -1,4 +1,4 @@
 {
   "agent": {"version": "0.2.0", "build": "rc1", "api_min": 1, "api_max": 1},
-  "server": {"version": "0.2.0", "build": "rc1", "api_min": 1, "api_max": 1}
+  "server": {"version": "0.2.1", "build": "rc1", "api_min": 1, "api_max": 1}
 }

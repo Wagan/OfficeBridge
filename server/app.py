@@ -226,10 +226,14 @@ def application(path, quota=512*MIB, max_file=32*MIB):
 
     @app.middleware("http")
     async def security(request: Request, call_next):
+        native = request.url.path.startswith("/ipp/printers/")
+        if native and (request.url.path.endswith("/") or "origin" in request.headers):
+            return Response(status_code=404)
         origin = request.headers.get("origin")
         if (request.url.scheme != "https" or
                 (origin and origin != "https://" + request.headers["host"]) or
-                (request.method == "POST" and request.headers.get("x-officebridge") != "1")):
+                (request.method == "POST" and request.headers.get("x-officebridge") != "1"
+                 and not native)):
             return problem("error.forbidden", 403)
         try:
             response = await call_next(request)

@@ -364,6 +364,25 @@
     "error.print_pdf": "Select a PDF file.",
     "audit.print": "Print queue changed",
     "audit.print_policy": "Print limits changed",
-    "print.diagnostic": "Print {ref} · stage {phase} · {code}"
+    "print.diagnostic": "Print {ref} · stage {phase} · {code}",
+    "ipp.title": "Windows printing (IPPS)",
+    "ipp.off": "Native printing is disabled. Ask your administrator about IPPS.",
+    "ipp.security": "Pilot only. Windows profile isolation is unverified. Require strict IPP TLS checks and a trusted certificate. Enable only on a dedicated Windows profile.",
+    "ipp.enable": "Enable IPPS",
+    "ipp.disable": "Disable IPPS",
+    "ipp.stop": "Disable IPPS and revoke all print passwords? Accepted jobs remain in the queue.",
+    "ipp.help": "Use a trusted certificate and strict IPP TLS validation. In Windows PowerShell run Add-Printer -Name \"OfficeBridge\" -IppURL \"URL\" with the copied address, replacing ipps:// with https://. Setup may require administrator rights. Use only your print login and password at the Windows prompt.",
+    "ipp.issue": "Generate print password",
+    "ipp.replace": "Replace print password",
+    "ipp.confirm": "Revoke the current print credentials on all your devices?",
+    "ipp.once": "Save this password now. It appears once for 60 seconds.",
+    "ipp.copy": "Copy address",
+    "print.held": "Possible duplicate. Waiting for owner approval.",
+    "ipp.release": "Print again",
+    "ipp.repeat": "An identical job was received recently. Print this copy too?",
+    "audit.ipp_enable": "IPPS enabled",
+    "audit.ipp_disable": "IPPS disabled",
+    "audit.ipp_issue": "Print credentials issued",
+    "audit.ipp_revoke": "Print credentials revoked"
   }
 }

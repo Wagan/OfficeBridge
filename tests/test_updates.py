@@ -85,7 +85,7 @@ def test_installed_server_bundle(change, host, monkeypatch, tmp_path):
     folder = tmp_path/"release"
     signed, app = folder/"signed", folder/"app"
     signed.mkdir(parents=True)
-    tag = "server-v0.2.0-rc1"
+    tag = "server-v0.2.1-rc1"
     archive = signed/candidate(tag)["file"]
     files = {"compose.yaml": b"original", "image.id": candidate(tag)["image_id"].encode(),
              "SHA256SUMS": b"original checksums"}
@@ -95,7 +95,7 @@ def test_installed_server_bundle(change, host, monkeypatch, tmp_path):
             item.size = len(data)
             tar.addfile(item, io.BytesIO(data))
     host.unpack(archive, app)
-    raw = json.dumps(candidate("server-v0.2.1-rc1" if change == "tag" else tag, archive.read_bytes())).encode()
+    raw = json.dumps(candidate("server-v0.2.0-rc1" if change == "tag" else tag, archive.read_bytes())).encode()
     (signed/"manifest.json").write_bytes(raw)
     (signed/"OfficeBridge.cer").write_bytes(b"cert")
     (signed/"manifest.sig").write_bytes(b"bad" if change == "signature" else b"sig")
@@ -151,9 +151,10 @@ def test_order(feed):
     assert u.version("agent", "agent-v01.1.2") is None
 
 
-@pytest.mark.parametrize("component,old", [("agent","agent-v0.1.2-rc1"),("server","server-v0.1.3-rc1")])
+@pytest.mark.parametrize("component,old", [("agent","agent-v0.1.2-rc1"),("server","server-v0.1.3-rc1"),
+                                           ("server","server-v0.2.0-rc1")])
 def test_print_preview_metadata(component,old,feed):
-    tag = component+"-v0.2.0-rc1"
+    tag = "server-v0.2.1-rc1" if old=="server-v0.2.0-rc1" else component+"-v0.2.0-rc1"
     feed(old,tag)
     assert u.discover(component,old,False) is None
     assert u.discover(component,old,True)["tag"] == tag
@@ -215,7 +216,7 @@ def test_admin_only(admin, service, monkeypatch):
     assert called == []
     result = admin.post("/api/updates?preview=true").raise_for_status().json()
     assert result["tag"] == "server-v0.1.4-rc1"
-    assert called == [("server", "server-v0.2.0-rc1", True)]
+    assert called == [("server", "server-v0.2.1-rc1", True)]
     assert admin.post("/api/upgrade").status_code in (404,405)
 
 
@@ -410,7 +411,7 @@ def test_web_updates(client, service, monkeypatch):
         for code in ("hy", "ru", "en"):
             page.select_option("#language", code)
             expect(page.locator("#checkUpdate")).to_be_visible()
-        assert calls == [("server", "server-v0.2.0-rc1", True)]
+        assert calls == [("server", "server-v0.2.1-rc1", True)]
         page.uncheck("#preview")
         expect(page.locator("#upgrade")).to_be_hidden()
         browser.close()

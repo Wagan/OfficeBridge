@@ -425,7 +425,7 @@ def test_browser(site):
         page.locator("[data-tab=settings]").click()
         page.locator("#printLimits [name=hours]").fill("12")
         with page.expect_response("**/api/print/limits") as response:
-            page.locator("#printLimits button").click()
+            page.locator("#printLimits form button").click()
         assert response.value.ok and admin.get("/api/print").json()["limits"]["hours"]==12
         assert not errors
         browser.close()

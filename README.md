@@ -52,9 +52,9 @@ See the [technical specification, revision 1.3](docs/SPECIFICATION.md) and [deve
 
 ## Current status
 
-**Pilot** · Server 0.1.3 RC1 / Windows Agent 0.1.2 RC1 · [WebDAV](docs/STAGE_0_1_3_WEBDAV_PLAN.md)
+**Pilot** · Server 0.2.0 RC1 / Windows Agent 0.2.0 RC1 · [WebDAV](docs/STAGE_0_1_3_WEBDAV_PLAN.md)
 
-[Server 0.1.3 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/server-v0.1.3-rc1) · [Agent 0.1.2 RC1](https://github.com/Wagan/OfficeBridge/releases/tag/agent-v0.1.2-rc1)
+[Stage 5.1 implementation](docs/STAGE_0_2_PRINTING_PLAN.md#17-server-021-rc1-implementation)
 
 **Stage 3 accepted with agreed limitations.** All 147 automated tests passed. D1–D3 were fixed within the tested scope. Native Edge uploaded and downloaded a 128 MiB file (134,217,728 bytes). The Windows agent transferred the same file. All three SHA-256 digests matched. Manual checks confirmed role separation, two-way synchronization, conflicts, F5, Refresh, trash and restoration, and all three interface languages in the scenarios reviewed. After a server restart, the agent reconnected automatically and transferred a file.
 
@@ -86,6 +86,10 @@ In Web, open **Printers** to upload a PDF or **Print PDF** beside a shared file 
 
 Users see their own jobs. Administrators see the full queue and adjust print limits in Settings. [Local acceptance](docs/STAGE_0_2_PRINTING_PLAN.md#local-rc1-acceptance) confirmed color simplex at 600 dpi and monochrome duplex on Kyocera ECOSYS M8124cidn. The Canon LBP621C also printed successfully during the pilot.
 
+### Native Windows printing · Server 0.2.1 RC1 sources
+
+IPPS is off by default. Windows profile isolation remains unverified. For controlled acceptance only, verify strict Windows IPP certificate validation and use a dedicated Windows profile. The administrator enables IPPS in Settings. Under **Printers → Windows printing (IPPS)** generate a separate print password and copy the published printer address. Follow the [Windows setup instructions](packaging/server/README.md#native-windows-printing-over-ipps) for the Microsoft IPP Class Driver. Setup may require an administrator. Print from the standard application dialog. The gateway accepts PDF only and uses the existing Agent 0.2.0 RC1. Review possible duplicates in Print jobs before authorizing another copy.
+
 ### Windows network drive (Server 0.1.3 development sources)
 
 WebDAV is off by default. Install the updated server requirements. Set `OFFICEBRIDGE_WEBDAV=1` in the server environment before starting the process. For packaged installations see the [operator guide](packaging/server/README.md#webdav). Keep the existing HTTPS origin and a trusted certificate. API 1, schema 2 and Agent 0.1.2 remain supported.
@@ -108,7 +112,7 @@ Run migration only with the server stopped. Supply the directory containing `off
 
 The command changes only the specified directory. It creates a backup of the original database under `backup-stage1-…` and a new `objects` directory. Before applying it to live data, check free space and review the verification and rollback procedures in the [report](docs/STAGE_1_1_REPORT.md). A fresh installation does not require migration.
 
-## Server 0.2.0 development sources
+## Server 0.2.1 development sources
 
 The server requires schema 2 and retains API generation 1 for Agent 0.1.0. Stop the old server. For an existing file-backed source installation, follow the [offline upgrade plan](docs/STAGE_5_STORAGE_PLAN.md#offline-upgrade-paths) on an isolated copy first. Use the command below after any required Stage 1 BLOB conversion. The migration verifies a sibling backup before changing SQLite. Automatic cleanup stays off after upgrade until an administrator enables it. Fresh source installs default to hourly cleanup, 1,024 MiB and 30 days. The oldest dated folders can be deleted in full before 30 days if the bin exceeds its limit.
 
